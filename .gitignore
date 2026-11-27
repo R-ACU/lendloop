@@ -1,0 +1,38 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+
+# testing and artefacts
+/coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# local state: Convex local backend, n8n, data
+/.convex/
+/.n8n/
+/data/
+
+# env files: only the example is committed
+.env*
+!.env.example
+
+# agent notes (AI-OS), never in the repo
+AGENTS.md
+CLAUDE.md
+TODO.md
+
+# misc
+.DS_Store
+*.pem
+npm-debug.log*
+.vercel
