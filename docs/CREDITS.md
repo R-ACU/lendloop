@@ -40,3 +40,9 @@ All images are CC0 or CC BY (attribution required for CC BY files). Brand names 
 - `seed/photos/people/tom.png`: DiceBear 'notionists' avatar, seed 'Tom'; illustration by Zoish; source: https://www.dicebear.com/styles/notionists/ ; licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
 - `seed/photos/people/lea.png`: DiceBear 'notionists' avatar, seed 'Lea'; illustration by Zoish; source: https://www.dicebear.com/styles/notionists/ ; licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
 - `seed/photos/people/sam.png`: DiceBear 'notionists' avatar, seed 'Sam'; illustration by Zoish; source: https://www.dicebear.com/styles/notionists/ ; licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+
+## App images
+
+`public/images/` holds copies of four of the files above, used as decoration on the public and sign-in pages (not as listings): `stand-mixer-1.jpg`, `tent-1.jpg`, `socket-set-1.jpg` (items) and `workshop.jpg` (cover, sign-in background, credited on the page).
+
+Font: Allo by Josh Puckett, SIL Open Font License 1.1, `src/fonts/allo/OFL.txt`.

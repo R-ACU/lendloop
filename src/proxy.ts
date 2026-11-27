@@ -1,10 +1,29 @@
-import { clerkMiddleware } from "@clerk/nextjs/server";
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
 
 /**
- * Clerk session handling for every page and API route. Authorization itself lives in
- * Convex functions; this only makes the session available to the app.
+ * Clerk session handling. Signed-out visitors only see the public page and the sign-in page;
+ * the app pages send them to sign in. This is navigation, not authorization: every Convex
+ * function checks the caller itself, so calling the backend directly gets the same answer.
  */
-export default clerkMiddleware();
+const isAppRoute = createRouteMatcher([
+  "/browse(.*)",
+  "/tools(.*)",
+  "/members(.*)",
+  "/me(.*)",
+  "/listings(.*)",
+  "/requests(.*)",
+  "/incoming(.*)",
+  "/admin(.*)",
+]);
+
+export default clerkMiddleware(async (auth, req) => {
+  if (req.nextUrl.pathname === "/") {
+    const { userId } = await auth();
+    if (userId) return NextResponse.redirect(new URL("/browse", req.url));
+  }
+  if (isAppRoute(req)) await auth.protect();
+}, { signInUrl: "/sign-in" });
 
 export const config = {
   matcher: [

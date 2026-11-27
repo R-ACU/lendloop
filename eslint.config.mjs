@@ -15,6 +15,9 @@ const eslintConfig = defineConfig([
     "convex/_generated/**",
     ".convex/**",
     "data/**",
+    ".n8n/**",
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 
