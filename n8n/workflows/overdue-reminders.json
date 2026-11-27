@@ -1,0 +1,471 @@
+{
+  "id": "lendloopOverdue1",
+  "name": "LendLoop: Overdue reminders",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "ll-0101-0000-4000-8000-000000000101",
+      "name": "Run now (demo)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "ll-0102-0000-4000-8000-000000000102",
+      "name": "Every day 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        400
+      ],
+      "notes": "Time zone: workflow setting, else GENERIC_TIMEZONE of the n8n instance."
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a103-0",
+              "name": "ts",
+              "value": "={{ Math.floor(Date.now() / 1000).toString() }}",
+              "type": "string"
+            },
+            {
+              "id": "a103-1",
+              "name": "path",
+              "value": "/n8n/overdue-loans",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "ll-0103-0000-4000-8000-000000000103",
+      "name": "Prepare request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.ts }}.GET {{ $json.path }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "ll-0104-0000-4000-8000-000000000104",
+      "name": "Sign request",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "credentials": {
+        "crypto": {
+          "id": "lendloopInHmac01",
+          "name": "LendLoop: n8n -> Convex signing secret"
+        }
+      },
+      "notes": "GET requests sign `${timestamp}.GET ${path}`."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}{{ $json.path }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "ll-0105-0000-4000-8000-000000000105",
+      "name": "Fetch overdue loans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Returns one item per overdue loan: loanId, borrower { firstName, email }, tool { name }, endDate, daysOverdue."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "loan-1",
+              "leftValue": "={{ $json.loanId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ll-0106-0000-4000-8000-000000000106",
+      "name": "Only loans",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ],
+      "notes": "An empty list from Convex arrives as one empty item; this drops it."
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.loanId }}:{{ $now.toUTC().toISODate() }}",
+        "options": {
+          "scope": "workflow",
+          "historySize": 10000
+        }
+      },
+      "id": "ll-0107-0000-4000-8000-000000000107",
+      "name": "Once per loan and day",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ],
+      "notes": "A second run on the same day sends no second reminder. Convex is idempotent as well (key reminder:<loanId>:<date>)."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// One reminder per overdue loan. Uses only first name, e-mail, tool name and days overdue.\n// The mock channel writes to data/notifications.log; the address is masked in the log.\nconst loan = $json;\nconst reminderDate = new Date().toISOString().slice(0, 10);\nconst days = loan.daysOverdue === 1 ? '1 day' : `${loan.daysOverdue} days`;\nconst subject = `Reminder: please return the ${loan.tool.name}`;\nconst text = `Hi ${loan.borrower.firstName}, the ${loan.tool.name} was due back on ${loan.endDate} (${days} ago). Please return it or message the owner in LendLoop.`;\nconst masked = loan.borrower.email ? loan.borrower.email.replace(/^(.)[^@]*(@.*)$/, '$1***$2') : null;\nconst line = JSON.stringify({ at: new Date().toISOString(), channel: 'mock-email', kind: 'overdue_reminder', loanId: loan.loanId, reminderDate, to: masked, subject, text }) + '\\n';\nreturn { json: { loanId: loan.loanId, reminderDate, to: loan.borrower.email, subject, text, line } };"
+      },
+      "id": "ll-0108-0000-4000-8000-000000000108",
+      "name": "Build reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "line",
+        "options": {
+          "fileName": "line.txt"
+        }
+      },
+      "id": "ll-0109-0000-4000-8000-000000000109",
+      "name": "Reminder as text",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "data/notifications.log",
+        "dataPropertyName": "data",
+        "options": {
+          "append": true
+        }
+      },
+      "id": "ll-0110-0000-4000-8000-000000000110",
+      "name": "Send (mock): append to notifications.log",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        300
+      ],
+      "notes": "Mock channel, swap for Send Email / Slack / Discord."
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a111-0",
+              "name": "ts",
+              "value": "={{ Math.floor(Date.now() / 1000).toString() }}",
+              "type": "string"
+            },
+            {
+              "id": "a111-1",
+              "name": "body",
+              "value": "={{ JSON.stringify({ loanId: $('Build reminder').item.json.loanId, reminderDate: $('Build reminder').item.json.reminderDate, status: 'sent' }) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "ll-0111-0000-4000-8000-000000000111",
+      "name": "Prepare status",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.ts }}.{{ $json.body }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "ll-0112-0000-4000-8000-000000000112",
+      "name": "Sign status",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        300
+      ],
+      "credentials": {
+        "crypto": {
+          "id": "lendloopInHmac01",
+          "name": "LendLoop: n8n -> Convex signing secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/n8n/reminder-status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "ll-0113-0000-4000-8000-000000000113",
+      "name": "Report reminder to Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Idempotent on the Convex side: same loan and day never creates a second reminder record."
+    }
+  ],
+  "connections": {
+    "Run now (demo)": {
+      "main": [
+        [
+          {
+            "node": "Prepare request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every day 08:00": {
+      "main": [
+        [
+          {
+            "node": "Prepare request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare request": {
+      "main": [
+        [
+          {
+            "node": "Sign request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign request": {
+      "main": [
+        [
+          {
+            "node": "Fetch overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch overdue loans": {
+      "main": [
+        [
+          {
+            "node": "Only loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only loans": {
+      "main": [
+        [
+          {
+            "node": "Once per loan and day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Once per loan and day": {
+      "main": [
+        [
+          {
+            "node": "Build reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build reminder": {
+      "main": [
+        [
+          {
+            "node": "Reminder as text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder as text": {
+      "main": [
+        [
+          {
+            "node": "Send (mock): append to notifications.log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send (mock): append to notifications.log": {
+      "main": [
+        [
+          {
+            "node": "Prepare status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare status": {
+      "main": [
+        [
+          {
+            "node": "Sign status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign status": {
+      "main": [
+        [
+          {
+            "node": "Report reminder to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "lendloopErrors01"
+  },
+  "nodeGroups": [],
+  "pinData": {},
+  "sourceWorkflowId": null,
+  "tags": [],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

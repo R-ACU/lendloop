@@ -1,0 +1,124 @@
+# LendLoop automation stack for reviewers.
+#
+#   cp .env.example .env        # fill in LENDLOOP_OUTBOUND_SECRET and LENDLOOP_INBOUND_SECRET
+#   docker compose up -d --wait # n8n on http://localhost:5700, credentials + workflows imported
+#
+# Default: n8n only, talking to a Convex deployment on the host (`npm run convex`, site port 3251).
+# With `--profile convex` a self-hosted Convex backend and dashboard start as well; then set
+# LENDLOOP_CONVEX_SITE_URL=http://convex-backend:3211 in .env (see docs/N8N.md).
+#
+# Secrets: only the one-shot `n8n-setup` container sees them. It imports them into n8n's
+# encrypted credential store (temp file deleted) and exits; the long-running n8n container
+# gets no secret in its environment.
+name: lendloop
+
+x-n8n-image: &n8n-image docker.n8n.io/n8nio/n8n:2.49.5
+
+x-n8n-env: &n8n-env
+  GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-Europe/Berlin}
+  TZ: ${GENERIC_TIMEZONE:-Europe/Berlin}
+  N8N_DIAGNOSTICS_ENABLED: "false"
+  N8N_PERSONALIZATION_ENABLED: "false"
+  N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+  N8N_TEMPLATES_ENABLED: "false"
+  N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+
+services:
+  # The image has no /home/node/data; a fresh named volume would be root-owned.
+  n8n-logs-init:
+    image: *n8n-image
+    user: root
+    entrypoint: ["node", "-e", "require('fs').chownSync('/home/node/data', 1000, 1000)"]
+    volumes:
+      - n8n_logs:/home/node/data
+    restart: "no"
+
+  n8n-setup:
+    image: *n8n-image
+    entrypoint: ["node", "/lendloop/n8n/n8n.mjs", "setup"]
+    environment:
+      <<: *n8n-env
+      N8N_BIN: n8n
+      LENDLOOP_OUTBOUND_SECRET: ${LENDLOOP_OUTBOUND_SECRET:?Set LENDLOOP_OUTBOUND_SECRET in .env}
+      LENDLOOP_INBOUND_SECRET: ${LENDLOOP_INBOUND_SECRET:?Set LENDLOOP_INBOUND_SECRET in .env}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/lendloop/n8n:ro
+    restart: "no"
+
+  n8n:
+    image: *n8n-image
+    depends_on:
+      n8n-logs-init:
+        condition: service_completed_successfully
+      n8n-setup:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${N8N_LOCAL_PORT:-5700}:5678"
+    environment:
+      <<: *n8n-env
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:${N8N_LOCAL_PORT:-5700}/
+      N8N_SECURE_COOKIE: "false"
+      # The workflows read LENDLOOP_CONVEX_SITE_URL via $env; this container holds no secrets.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      LENDLOOP_CONVEX_SITE_URL: ${LENDLOOP_CONVEX_SITE_URL:-http://host.docker.internal:3251}
+      # Mock notifications and the error log: data/notifications.log, data/n8n-errors.log.
+      N8N_RESTRICT_FILE_ACCESS_TO: /home/node/data
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "72"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - n8n_logs:/home/node/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+  # Optional: self-hosted Convex (official images), `docker compose --profile convex up -d --wait`.
+  convex-backend:
+    profiles: ["convex"]
+    image: ghcr.io/convex/convex-backend:7925f9b2a031fbd4b8dca10c3b4d6e9a44865acc
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - "127.0.0.1:3210:3210"
+      - "127.0.0.1:3211:3211"
+    environment:
+      CONVEX_CLOUD_ORIGIN: http://127.0.0.1:3210
+      CONVEX_SITE_ORIGIN: http://127.0.0.1:3211
+      DISABLE_BEACON: "true"
+      DOCUMENT_RETENTION_DELAY: "172800"
+    volumes:
+      - convex_data:/convex/data
+    healthcheck:
+      test: curl -f http://localhost:3210/version
+      interval: 5s
+      start_period: 10s
+    restart: unless-stopped
+
+  convex-dashboard:
+    profiles: ["convex"]
+    image: ghcr.io/convex/convex-dashboard:7925f9b2a031fbd4b8dca10c3b4d6e9a44865acc
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - "127.0.0.1:6791:6791"
+    environment:
+      NEXT_PUBLIC_DEPLOYMENT_URL: http://127.0.0.1:3210
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  n8n_data:
+  n8n_logs:
+  convex_data:
