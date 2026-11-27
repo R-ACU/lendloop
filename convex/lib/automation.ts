@@ -5,7 +5,8 @@ import type { AutomationKind, AutomationStatus } from "./validators";
 export const notificationKey = (eventId: string) => `notify:${eventId}`;
 export const reminderKey = (loanId: string, reminderDate: string) => `reminder:${loanId}:${reminderDate}`;
 export const deliveryFailureKey = (eventId: string, attempt: number) => `delivery:${eventId}:${attempt}`;
-export const workflowErrorKey = (workflow: string, execution: string) => `wferr:${workflow}:${execution}`;
+export const workflowErrorKey = (workflow: string, execution: string, reportId?: string) =>
+  reportId ? `wferr:${workflow}:${execution}:${reportId}` : `wferr:${workflow}:${execution}`;
 
 export async function findEvent(ctx: QueryCtx, idempotencyKey: string) {
   return await ctx.db

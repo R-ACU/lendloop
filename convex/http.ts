@@ -75,6 +75,7 @@ const workflowErrorBody = z.object({
   execution: z.string().min(1).max(100),
   node: z.string().max(200).default("unknown"),
   message: z.string().max(2000).default(""),
+  reportId: z.string().min(1).max(100).optional(),
 });
 
 type WriteResult = { ok: true; duplicate: boolean } | { ok: false; status: 400 | 404; error: string };

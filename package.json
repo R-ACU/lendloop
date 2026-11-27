@@ -13,7 +13,9 @@
     "convex": "node scripts/convex.mjs",
     "seed": "node scripts/seed.mjs",
     "test:e2e": "playwright test --project=app",
-    "screenshots": "playwright test --project=screens"
+    "screenshots": "playwright test --project=screens",
+    "n8n": "node n8n/n8n.mjs",
+    "n8n:smoke": "node n8n/ci-smoke.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.10",

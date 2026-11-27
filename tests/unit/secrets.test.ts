@@ -27,6 +27,7 @@ const PATTERNS: Array<[string, RegExp]> = [
 // Published test vectors and checksums that look like secrets but are not.
 const ALLOWED = [
   "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", // RFC 4231 test case 2
+  "7925f9b2a031fbd4b8dca10c3b4d6e9a44865acc", // pinned image revision of the official Convex backend/dashboard in docker-compose.yml
 ];
 
 function trackedFiles(): string[] {

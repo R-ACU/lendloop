@@ -207,4 +207,17 @@ describe("idempotent write-backs", () => {
     expect(health.workflowErrors).toHaveLength(1);
     expect(health.workflowErrors[0].detail).toBe("Overdue reminders / Send reminder: SMTP down");
   });
+
+  test("workflow-error with a new reportId is kept after n8n restarts its execution ids", async () => {
+    const t = setup();
+    const base = { workflow: "Overdue reminders", execution: "1", node: "Send reminder", message: "SMTP down" };
+    await signedPost(t, "/n8n/workflow-error", { ...base, reportId: "7-1764230400000" });
+    const retry = await signedPost(t, "/n8n/workflow-error", { ...base, reportId: "7-1764230400000" });
+    expect(await retry.json()).toEqual({ ok: true, duplicate: true });
+    const afterReset = await signedPost(t, "/n8n/workflow-error", { ...base, reportId: "1-1764316800000" });
+    expect(await afterReset.json()).toEqual({ ok: true, duplicate: false });
+    const admin = await member(t, "Ada", { admin: true });
+    const health = await admin.as.query(api.admin.automationHealth, {});
+    expect(health.workflowErrors).toHaveLength(2);
+  });
 });

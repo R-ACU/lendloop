@@ -80,11 +80,11 @@ export const recordNotificationStatus = internalMutation({
 
 /** Error workflow report. One row per workflow execution, however often n8n retries the call. */
 export const recordWorkflowError = internalMutation({
-  args: { workflow: v.string(), execution: v.string(), node: v.string(), message: v.string() },
-  handler: async (ctx, { workflow, execution, node, message }): Promise<WriteResult> => {
+  args: { workflow: v.string(), execution: v.string(), node: v.string(), message: v.string(), reportId: v.optional(v.string()) },
+  handler: async (ctx, { workflow, execution, node, message, reportId }): Promise<WriteResult> => {
     const detail = `${workflow.slice(0, 60)} / ${node.slice(0, 60)}: ${message.slice(0, 160)}`;
     const result = await upsertEvent(ctx, {
-      idempotencyKey: workflowErrorKey(workflow.slice(0, 80), execution.slice(0, 80)),
+      idempotencyKey: workflowErrorKey(workflow.slice(0, 80), execution.slice(0, 80), reportId?.slice(0, 100)),
       kind: "workflow_error",
       status: "failed",
       attempt: 1,
