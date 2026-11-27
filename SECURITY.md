@@ -154,13 +154,13 @@ The test counts and file names refer to `npm test` (Vitest + `convex-test`). See
 - **Replay window for reads.** A captured signed `GET /n8n/overdue-loans` can be replayed within 5 minutes and returns first names and e-mails of overdue borrowers. There is no nonce store. Over HTTPS this needs a leaked request first.
 - **No replay memory in n8n.** The notification webhook does not remember event ids. A captured, correctly signed event replayed within 5 minutes sends the message again (the Convex record stays single).
 - **At-least-once delivery.** If n8n sent the message but its 200 arrives after Convex's 10 s timeout, Convex retries and the message goes out twice.
-- **Deterministic 4xx are retried.** Convex treats every non-2xx the same. A payload n8n rejects with 400 (for example a recipient without an e-mail address, which `users.store` allows) is retried five times over about 2.5 hours and then marked `dead`, instead of being skipped.
+- **Deterministic 4xx are retried.** Convex treats every non-2xx the same, so a payload n8n rejects with 400 is retried five times over about 2.5 hours and then marked `dead`. The one known cause, a recipient without an e-mail address, is caught before enqueueing: `enqueueLoanEvent` records it as a failed notification right away and `overdueLoans` leaves such borrowers out (`tests/convex/outbox.test.ts`, "recipient without an e-mail address").
 - **No key rotation.** One secret per direction, no key id in the signature header. Rotation means changing Convex env and n8n credential at the same time.
 - **Upload type is the declared content type.** Files are not sniffed or re-encoded, so image metadata (EXIF, including GPS) is kept. Uploads that are never attached are not cleaned up.
 - **Member history is visible to members.** Member pages and "Around you" show which neighbour borrowed which tool (first names). That is a product choice for a neighbourhood board, but it is still personal data.
 - **Execution data in n8n.** For up to 72 hours n8n stores first names and e-mail addresses in its execution history (SQLite in the local setup, not encrypted at rest beyond credentials).
 - **Admin scope.** Admins can read every loan including notes. There is no second admin tier and no four-eyes rule for removals.
-- **No security headers.** `next.config.ts` sets no CSP, HSTS or frame options.
+- **No Content Security Policy or HSTS yet.** `next.config.ts` sets `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy` and hides `X-Powered-By`. A CSP needs a tuned allowlist for Clerk and Convex (see docs/PRODUCTION.md); HSTS belongs to the hosting edge.
 - **E-mail as admin lookup.** `admin:grantAdmin` by e-mail takes the first matching row; e-mails are not unique in the schema. Use `userId` when in doubt.
 - **Not run against a live attacker.** No penetration test, no load test.
 

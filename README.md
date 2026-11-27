@@ -121,7 +121,7 @@ Optional: `npm run n8n -- demo` runs the end-to-end checks described in [docs/N8
 ```bash
 cp .env.example .env
 # set LENDLOOP_OUTBOUND_SECRET and LENDLOOP_INBOUND_SECRET (same values as in .env.local and on the Convex deployment)
-docker compose up -d --wait
+docker compose up -d
 node n8n/ci-smoke.mjs       # n8n ready, three workflows active, webhook rejects unsigned, forged, stale and tampered calls
 npm run convex -- env set N8N_REQUEST_WEBHOOK_URL http://127.0.0.1:5700/webhook/lendloop/request-notification
 ```
@@ -129,7 +129,7 @@ npm run convex -- env set N8N_REQUEST_WEBHOOK_URL http://127.0.0.1:5700/webhook/
 - A one-shot `n8n-setup` container gets the two secrets, imports them into n8n's encrypted credential store, imports and publishes the workflows and exits. The long-running `n8n` container has no secret in its environment.
 - n8n reaches Convex at `http://host.docker.internal:3251` by default (`LENDLOOP_CONVEX_SITE_URL`).
 - Mock notifications: `docker compose exec n8n cat /home/node/data/notifications.log`. Error log: `/home/node/data/n8n-errors.log`.
-- Self-hosted Convex in Docker (`docker compose --profile convex up -d --wait`): see [docs/N8N.md](docs/N8N.md#docker-for-reviewers).
+- Self-hosted Convex in Docker (`docker compose --profile convex up -d`): see [docs/N8N.md](docs/N8N.md#docker-for-reviewers).
 
 Honest status: the author's machine has no Docker. The compose path is checked by the CI job `compose-smoke` (n8n only, see `.github/workflows/ci.yml`); the full round trip with Convex was verified on the npx path only.
 
@@ -241,13 +241,13 @@ Short version. Threats, file references and tests for each: [SECURITY.md](SECURI
 
 ## Tests
 
-Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **203 tests in 12 files, all passing, about 2.3 s.**
+Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **204 tests in 12 files, all passing, about 2.4 s.**
 
 | File | Tests | What it covers |
 | :--- | ---: | :--- |
 | `tests/convex/authorization.test.ts` | 21 | Public list, signed-out and unknown callers, own listings only, loan permissions, admin-only functions, role not settable by the client, no e-mail in member views |
 | `tests/convex/loans.test.ts` | 15 | Date validation, overlap rules, status transitions, phases, availability, category filter, rate limit |
-| `tests/convex/outbox.test.ts` | 11 | Enqueue on every status change, minimal payload, failed mutation enqueues nothing, signed delivery, retries with backoff, timeout, dead rows, admin retry, e-mail dropped after delivery |
+| `tests/convex/outbox.test.ts` | 12 | Recipient without e-mail fails once instead of retrying, enqueue on every status change, minimal payload, failed mutation enqueues nothing, signed delivery, retries with backoff, timeout, dead rows, admin retry, e-mail dropped after delivery |
 | `tests/convex/http.test.ts` | 16 | Signature checks (wrong secret, tampered, stale, future, missing headers, wrong path, missing secret), overdue endpoint fields, idempotent write-backs, workflow errors |
 | `tests/convex/files.test.ts` | 7 | Upload permissions, type and size, photo limit, foreign files, deletion on replace, profile |
 | `tests/convex/ui-queries.test.ts` | 8 | Activity feed and member history show first names only, removed listings hidden |

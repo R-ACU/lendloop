@@ -14,15 +14,29 @@ export async function enqueueLoanEvent(
   loan: Doc<"loans">,
   type: LoanEventType,
   recipientId: Id<"users">,
-): Promise<Id<"outbox">> {
+): Promise<Id<"outbox"> | null> {
   const [recipient, tool] = await Promise.all([ctx.db.get(recipientId), ctx.db.get(loan.toolId)]);
   const eventId = crypto.randomUUID();
   const now = Date.now();
+  if (!recipient?.email) {
+    // Nobody to notify: record it as failed right away instead of retrying a delivery
+    // n8n would reject. Visible on the loan and in automation health, never silent.
+    await ctx.db.insert("automationEvents", {
+      loanId: loan._id,
+      kind: "request_notification",
+      status: "failed",
+      idempotencyKey: notificationKey(eventId),
+      attempt: 0,
+      createdAt: now,
+      detail: `${type}: no contact address`,
+    });
+    return null;
+  }
   const payload: OutboxPayload = {
     eventId,
     type,
     loanId: loan._id,
-    recipient: { firstName: recipient?.firstName ?? "Neighbour", email: recipient?.email },
+    recipient: { firstName: recipient.firstName, email: recipient.email },
     tool: { name: tool?.name ?? "Tool" },
     dates: { start: loan.startDate, end: loan.endDate },
   };

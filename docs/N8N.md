@@ -98,13 +98,13 @@ Other commands: `run-overdue` (run the reminder workflow once now through the n8
 
 ```bash
 cp .env.example .env     # set LENDLOOP_OUTBOUND_SECRET and LENDLOOP_INBOUND_SECRET
-docker compose up -d --wait
+docker compose up -d
 node n8n/ci-smoke.mjs    # n8n ready, three workflows active, webhook rejects unsigned/forged calls
 ```
 
 `docker-compose.yml` runs the official image `docker.n8n.io/n8nio/n8n:2.49.5` (same version as the npx path). A one-shot `n8n-setup` container gets the two secrets, imports them as credentials, imports and publishes the workflows and exits; the long-running `n8n` container has no secret in its environment. Volumes: `n8n_data` (database, encryption key), `n8n_logs` (mock notifications and error log: `docker compose exec n8n cat /home/node/data/notifications.log`).
 
-By default n8n calls Convex on the host (`http://host.docker.internal:3251`, i.e. `npm run convex`); point Convex at `http://127.0.0.1:5700/webhook/lendloop/request-notification`. With `docker compose --profile convex up -d --wait` a self-hosted Convex backend (3210/3211) and dashboard (6791) start too (official images, pinned revision). Then set `LENDLOOP_CONVEX_SITE_URL=http://convex-backend:3211` in `.env`, generate an admin key (`docker compose exec convex-backend ./generate_admin_key.sh`), deploy the functions with `CONVEX_SELF_HOSTED_URL=http://127.0.0.1:3210 CONVEX_SELF_HOSTED_ADMIN_KEY=<key> npx convex deploy`, and set `N8N_REQUEST_WEBHOOK_URL=http://n8n:5678/webhook/lendloop/request-notification` on that deployment.
+By default n8n calls Convex on the host (`http://host.docker.internal:3251`, i.e. `npm run convex`); point Convex at `http://127.0.0.1:5700/webhook/lendloop/request-notification`. With `docker compose --profile convex up -d` a self-hosted Convex backend (3210/3211) and dashboard (6791) start too (official images, pinned revision). Then set `LENDLOOP_CONVEX_SITE_URL=http://convex-backend:3211` in `.env`, generate an admin key (`docker compose exec convex-backend ./generate_admin_key.sh`), deploy the functions with `CONVEX_SELF_HOSTED_URL=http://127.0.0.1:3210 CONVEX_SELF_HOSTED_ADMIN_KEY=<key> npx convex deploy`, and set `N8N_REQUEST_WEBHOOK_URL=http://n8n:5678/webhook/lendloop/request-notification` on that deployment.
 
 Honest status: the author verified the npx path end to end on Windows. The compose file is checked by CI (`n8n/ci-smoke.mjs` against the compose stack), not on the author's machine, which has no Docker.
 

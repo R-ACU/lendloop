@@ -44,6 +44,23 @@ function mockFetch(respond: () => Promise<Response> | Response) {
   return calls;
 }
 
+describe("recipient without an e-mail address", () => {
+  test("is recorded as failed once instead of being retried against n8n", async () => {
+    const t = setup();
+    const { owner, borrower, loanId } = await pendingLoan(t);
+    await t.run(async (ctx) => ctx.db.patch(borrower.id, { email: undefined }));
+    const calls = mockFetch(() => new Response("ok"));
+    await owner.as.mutation(api.loans.approve, { loanId });
+    await runDue(t);
+    const rows = await outbox(t);
+    expect(rows.map((r) => r.type)).toEqual(["loan.requested"]);
+    expect(calls.every((c) => !String(c.init.body).includes("loan.approved"))).toBe(true);
+    const failed = (await events(t, "request_notification")).filter((e) => e.status === "failed");
+    expect(failed).toHaveLength(1);
+    expect(failed[0].detail).toBe("loan.approved: no contact address");
+  });
+});
+
 describe("enqueue on every status change", () => {
   test("request, approve, return each enqueue one event for the right person", async () => {
     const t = setup();

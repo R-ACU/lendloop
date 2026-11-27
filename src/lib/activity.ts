@@ -1,7 +1,6 @@
 import {
   AlarmClock,
   Bell,
-  MailCheck,
   MailWarning,
   RotateCw,
   TriangleAlert,
@@ -38,7 +37,7 @@ export function describeActivity(a: Activity, now = Date.now()): ActivityView {
     case "request_notification":
     default:
       if (a.status === "sent") return { label: "Notified", Icon: Bell, tone: "ok", when, sentence: `Notified ${rel}` };
-      if (a.status === "retried") return { label: "Retried, sent", Icon: MailCheck, tone: "ok", when, sentence: `Notified ${rel} after a retry` };
+      if (a.status === "retried") return { label: "Retrying", Icon: RotateCw, tone: "sched", when, sentence: `Delivery failed ${rel}, retry pending` };
       if (a.status === "failed") return { label: "Not delivered", Icon: MailWarning, tone: "fail", when, sentence: `Notification failed ${rel}` };
       return { label: "Queued", Icon: Webhook, tone: "sched", when, sentence: `Notification queued ${rel}` };
   }

@@ -20,10 +20,11 @@ export const overdueLoans = internalQuery({
     const out = [];
     for (const loan of loans) {
       const [borrower, tool] = await Promise.all([ctx.db.get(loan.borrowerId), ctx.db.get(loan.toolId)]);
-      if (!borrower || !tool) continue;
+      // Without an address there is nobody to remind; the loan still shows as overdue in the app.
+      if (!borrower?.email || !tool) continue;
       out.push({
         loanId: loan._id,
-        borrower: { firstName: borrower.firstName, email: borrower.email ?? null },
+        borrower: { firstName: borrower.firstName, email: borrower.email },
         tool: { name: tool.name },
         endDate: loan.endDate,
         daysOverdue: daysBetween(loan.endDate, today),
