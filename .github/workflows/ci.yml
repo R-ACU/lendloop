@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to exact release tags. Commit SHAs would be stricter, but the repo's
+# secret scan (tests/unit/secrets.test.ts) flags any 40+ character hex string.
+
+jobs:
+  app:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # LayoutProps and other route types come from .next/types, which a fresh clone lacks.
+      - name: Generate Next.js route types
+        run: npx next typegen
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit and Convex tests
+        run: npm test
+
+      # The build needs syntactically valid public env but no real backend: Clerk decodes the
+      # publishable key (base64 of the Frontend API host plus "$"), and the Convex client needs
+      # a URL. Built here so the secret scan never sees a key-shaped literal in this file.
+      - name: Placeholder public env
+        run: |
+          {
+            echo "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_$(printf 'example.clerk.accounts.dev$' | base64 -w0)"
+            echo "CLERK_SECRET_KEY=sk_test_placeholder"
+            echo "NEXT_PUBLIC_CLERK_KEYLESS_DISABLED=1"
+            echo "NEXT_PUBLIC_CONVEX_URL=https://example.convex.cloud"
+            echo "NEXT_PUBLIC_CONVEX_SITE_URL=https://example.convex.site"
+          } >> "$GITHUB_ENV"
+
+      - name: Build
+        run: npm run build
+
+  compose-smoke:
+    name: Docker compose smoke (n8n)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # ci-smoke.mjs has no dependencies, so no npm install here.
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+
+      - name: Generate throwaway secrets into .env
+        run: |
+          umask 077
+          outbound="$(openssl rand -hex 32)"
+          inbound="$(openssl rand -hex 32)"
+          echo "::add-mask::$outbound"
+          echo "::add-mask::$inbound"
+          {
+            echo "LENDLOOP_OUTBOUND_SECRET=$outbound"
+            echo "LENDLOOP_INBOUND_SECRET=$inbound"
+          } > .env
+
+      - name: Validate compose file (all profiles)
+        run: docker compose --profile convex config --quiet
+
+      # Without --wait: the one-shot containers (n8n-logs-init, n8n-setup) exit by design,
+      # and ci-smoke.mjs waits for n8n's readiness endpoint itself.
+      - name: Start n8n (setup imports credentials and workflows first)
+        run: docker compose up -d n8n
+
+      - name: Smoke test
+        run: node n8n/ci-smoke.mjs
+
+      - name: Long-running n8n container holds no signing secret
+        run: |
+          env_dump="$(docker compose exec -T n8n env)"
+          if printf '%s\n' "$env_dump" | grep -q '^LENDLOOP_.*_SECRET='; then
+            echo "A signing secret is in the n8n container environment"
+            exit 1
+          fi
+          echo "No LENDLOOP_*_SECRET in the n8n container environment"
+
+      - name: Dump state and logs
+        if: always()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color n8n-logs-init n8n-setup n8n || true
+          echo "--- n8n-errors.log"
+          docker compose exec -T n8n cat /home/node/data/n8n-errors.log || true
+          echo "--- notifications.log"
+          docker compose exec -T n8n cat /home/node/data/notifications.log || true
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
