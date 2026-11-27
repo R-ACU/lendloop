@@ -1,0 +1,149 @@
+import { expect, test, type Page } from "@playwright/test";
+import path from "node:path";
+import { requireClerk, signIn } from "./helpers";
+
+/**
+ * Signed-in flows against the seeded neighbourhood (see global.setup.ts): the test user owns
+ * Alex's tools and loans and is an admin. Runs in order; each test changes data the next one sees.
+ */
+test.describe.configure({ mode: "serial" });
+
+test.beforeEach(() => requireClerk());
+
+async function openTool(page: Page, name: string) {
+  await page.goto("/browse");
+  await page.getByRole("article").filter({ hasText: name }).first().getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+test("browse: hero, all twelve categories, filtering and the role badge", async ({ page }) => {
+  await signIn(page);
+  await expect(page.getByRole("heading", { name: /^Hi, / })).toBeVisible();
+  await expect(page.getByLabel("Your loans")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Around you" })).toBeVisible();
+  const cats = page.getByRole("tablist", { name: "Category" }).getByRole("tab");
+  await expect(cats).toHaveCount(13);
+  await page.getByRole("tab", { name: /Garden/ }).click();
+  for (const text of await page.getByRole("article").allInnerTexts()) expect(text).toContain("Garden");
+  // Custom dropdown, keyboard only.
+  const status = page.getByRole("combobox", { name: "Status" });
+  await status.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(status).toContainText("Available");
+  await expect(page.getByTestId("role-badge")).toHaveText(/Admin/);
+  await expect(page.getByRole("link", { name: "Admin" })).toBeVisible();
+});
+
+test("item page: request a date range, and Convex rejects a duplicate with its message", async ({ page }) => {
+  await signIn(page);
+  await openTool(page, "Stand mixer");
+  const days = page.locator(".cal-g .cd:not(.past):not(.booked):not(.ow) button");
+  await days.nth(3).click();
+  await days.nth(4).click();
+  await page.getByLabel(/Note for/).fill("For a birthday cake");
+  await page.getByRole("button", { name: "Request to borrow" }).click();
+  await expect(page.getByRole("button", { name: "Requested" })).toBeVisible();
+  await expect(page.getByText(/Request sent to/)).toBeVisible();
+
+  await days.nth(3).click();
+  await days.nth(4).click();
+  await page.getByRole("button", { name: "Request to borrow" }).click();
+  await expect(page.getByRole("alert")).toContainText("You already asked for these days.");
+});
+
+test("my requests: cancel an own pending request", async ({ page }) => {
+  await signIn(page, "/requests");
+  await expect(page.getByRole("heading", { name: "My requests" })).toBeVisible();
+  const cancel = page.getByRole("button", { name: /Cancel request for Stand mixer/ }).first();
+  await cancel.click();
+  await expect(page.getByText("Request cancelled")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Stand mixer/ }).first()).toContainText("Cancelled");
+});
+
+test("incoming: approve one request and decline another", async ({ page }) => {
+  await signIn(page, "/incoming");
+  const cards = page.locator(".pend");
+  const before = await cards.count();
+  expect(before).toBeGreaterThan(0);
+  await cards.first().getByRole("button", { name: "Decline" }).click();
+  await expect(page.getByText("Declined", { exact: true }).first()).toBeVisible();
+  await expect(cards).toHaveCount(before - 1);
+  const approvable = cards.filter({ has: page.getByRole("button", { name: "Approve", disabled: false }) });
+  if ((await approvable.count()) > 0) {
+    await approvable.first().getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByText(/Approved · .* notified/)).toBeVisible();
+  }
+  await expect(page.getByRole("heading", { name: "Decided" })).toBeVisible();
+});
+
+test("my listings: add a tool with a photo, edit it, mark a loan returned, delete it", async ({ page }) => {
+  await signIn(page, "/listings");
+  await page.getByRole("button", { name: "Add tool" }).first().click();
+  await page.locator('input[type="file"]').setInputFiles(path.resolve("seed/photos/items/projector-1.jpg"));
+  await expect(page.getByRole("group", { name: "Cover photo" })).toBeVisible();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Give it a name.")).toBeVisible();
+  await page.getByLabel("Name").fill("Tile cutter");
+  await page.getByRole("combobox", { name: "Category" }).click();
+  await page.getByRole("option", { name: "Hand tools" }).click();
+  await page.getByRole("tab", { name: "Like new" }).click();
+  await page.getByLabel("Description").fill("Manual cutter up to 60 cm, with spare wheel.");
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Tile cutter is live")).toBeVisible();
+  const tile = page.getByRole("article").filter({ hasText: "Tile cutter" });
+  await expect(tile).toBeVisible();
+
+  await tile.hover();
+  await tile.getByRole("button", { name: "Edit Tile cutter" }).click();
+  await expect(page.getByRole("heading", { name: "Edit tool" })).toBeVisible();
+  await page.getByLabel("Name").fill("Tile cutter 60");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved")).toBeVisible();
+
+  const loan = page.locator(".loan").first();
+  if ((await loan.count()) > 0) {
+    await expect(loan.getByText(/Automation/)).toBeVisible();
+    await loan.getByRole("button", { name: "Mark returned" }).click();
+    await expect(page.getByText(/marked returned/)).toBeVisible();
+  }
+
+  const edited = page.getByRole("article").filter({ hasText: "Tile cutter 60" });
+  await edited.hover();
+  await edited.getByRole("button", { name: "Delete Tile cutter 60" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Listing deleted")).toBeVisible();
+  await expect(edited).toHaveCount(0);
+});
+
+test("your page: edit bio and accent", async ({ page }) => {
+  await signIn(page, "/me");
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  await page.getByLabel("Bio").fill("Weekend woodworker. Ask me about the saw.");
+  await page.getByRole("radio", { name: "Indigo" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Profile saved")).toBeVisible();
+  await expect(page.getByText("Weekend woodworker. Ask me about the saw.")).toBeVisible();
+  await expect(page.locator(".pa-indigo")).toHaveCount(1);
+});
+
+test("admin: trusted toggle, automation health, remove a listing with confirmation", async ({ page }) => {
+  await signIn(page, "/admin");
+  await expect(page.getByRole("heading", { name: "All loans" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Automation health" })).toBeVisible();
+  const toggle = page.getByRole("switch").first();
+  const was = await toggle.getAttribute("aria-checked");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", was === "true" ? "false" : "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", was ?? "false");
+
+  const remove = page.getByRole("button", { name: /^Remove / }).first();
+  const label = (await remove.getAttribute("aria-label")) ?? "";
+  await remove.click();
+  await page.getByRole("dialog").getByLabel("Reason").fill("Duplicate listing");
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("Listing removed")).toBeVisible();
+  await expect(page.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+});

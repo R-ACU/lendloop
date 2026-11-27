@@ -16,6 +16,8 @@ npm run convex -- env set ALLOW_SEED true
 npm run seed                   # demo neighbourhood with photos
 npm test                       # Vitest + convex-test
 npm run dev                    # Next.js on :3240 (needs Clerk keys in .env.local, see .env.example)
+npx playwright test           # e2e (app on :3240): signed-in flows need CLERK_SECRET_KEY + E2E_CLERK_USER_EMAIL
+npm run screenshots           # every signed-in screen, light/dark, desktop/phone, into data/shots/
 ```
 
 Photo credits: [docs/CREDITS.md](docs/CREDITS.md).
