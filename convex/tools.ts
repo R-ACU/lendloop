@@ -10,7 +10,7 @@ import { loanPhase } from "./lib/loanPhase";
 import { enqueueLoanEvent } from "./lib/outbox";
 import { rateLimit } from "./lib/rateLimits";
 import { LIMITS, vCategory, vCondition } from "./lib/validators";
-import { availability, publicMember, toolSummary } from "./lib/views";
+import { availability, memberLentCount, publicMember, toolSummary } from "./lib/views";
 
 const LIST_LIMIT = 200;
 
@@ -79,7 +79,12 @@ export const get = userQuery({
       photos: await Promise.all(
         tool.photoIds.map(async (id) => ({ url: await fileUrl(ctx, id), ...(isMine ? { storageId: id } : {}) })),
       ),
-      owner: owner && { ...(await publicMember(ctx, owner)), bio: owner.bio ?? null },
+      owner: owner && {
+        ...(await publicMember(ctx, owner))!,
+        bio: owner.bio ?? null,
+        neighbourhood: owner.neighbourhood,
+        lentCount: await memberLentCount(ctx, owner._id),
+      },
       isMine,
       timesLent: approved.length + returned.length,
       availability: await availability(ctx, toolId, today),

@@ -10,6 +10,8 @@ export type PublicMember = {
   _id: Id<"users">;
   firstName: string;
   avatarUrl: string | null;
+  /** Tints the avatar background; one of five cool accents, not personal data. */
+  accent: Doc<"users">["accent"];
   trustedLender: boolean;
 };
 
@@ -20,6 +22,7 @@ export async function publicMember(ctx: QueryCtx, userOrId: Doc<"users"> | Id<"u
     _id: user._id,
     firstName: user.firstName,
     avatarUrl: await fileUrl(ctx, user.avatarId),
+    accent: user.accent,
     trustedLender: user.trustedLender,
   };
 }
@@ -57,4 +60,22 @@ export async function toolSummary(ctx: QueryCtx, tool: Doc<"tools">) {
     photoUrl: await fileUrl(ctx, tool.photoIds[0]),
     removed: tool.removedAt !== undefined,
   };
+}
+
+/** How often a tool was lent: approved (current or upcoming) plus returned loans. */
+export async function timesLent(ctx: QueryCtx, toolId: Id<"tools">): Promise<number> {
+  let count = 0;
+  for (const status of ["approved", "returned"] as const) {
+    count += (await ctx.db.query("loans").withIndex("by_tool_status", (q) => q.eq("toolId", toolId).eq("status", status)).collect()).length;
+  }
+  return count;
+}
+
+/** How often a member lent something: approved plus returned loans as owner. */
+export async function memberLentCount(ctx: QueryCtx, userId: Id<"users">): Promise<number> {
+  let count = 0;
+  for (const status of ["approved", "returned"] as const) {
+    count += (await ctx.db.query("loans").withIndex("by_owner_status", (q) => q.eq("ownerId", userId).eq("status", status)).collect()).length;
+  }
+  return count;
 }

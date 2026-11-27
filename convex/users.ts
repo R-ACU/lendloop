@@ -1,12 +1,13 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { mutation, query, type QueryCtx } from "./_generated/server";
 import { fail } from "./lib/errors";
 import { claimImage, deleteFiles, fileUrl } from "./lib/files";
 import { getCurrentUser, userMutation, userQuery } from "./lib/functions";
 import { rateLimit } from "./lib/rateLimits";
 import { todayIso } from "./lib/dates";
 import { LIMITS, vAccent } from "./lib/validators";
-import { availability, toolSummary } from "./lib/views";
+import { availability, publicMember, timesLent, toolSummary } from "./lib/views";
 
 export const NEIGHBOURHOOD = "Linden Quarter";
 
@@ -98,11 +99,34 @@ export const profile = userQuery({
         borrowed: asBorrower.filter((l) => counted(l.status)).length,
       },
       tools: await Promise.all(
-        tools.map(async (tool) => ({ ...(await toolSummary(ctx, tool)), availability: await availability(ctx, tool._id, today) })),
+        tools.map(async (tool) => ({
+          ...(await toolSummary(ctx, tool)),
+          availability: await availability(ctx, tool._id, today),
+          timesLent: await timesLent(ctx, tool._id),
+        })),
       ),
+      recentlyLent: await recentlyLent(ctx, asOwner),
     };
   },
 });
+
+/** The last four loans of a member's tools (approved or returned): tool, borrower's first name and photo, start day. */
+async function recentlyLent(ctx: QueryCtx, asOwner: Doc<"loans">[]) {
+  const recent = asOwner
+    .filter((loan) => loan.status === "approved" || loan.status === "returned")
+    .sort((a, b) => b.startDate.localeCompare(a.startDate))
+    .slice(0, 4);
+  const rows = await Promise.all(
+    recent.map(async (loan) => {
+      const tool = await ctx.db.get(loan.toolId);
+      if (!tool || tool.removedAt !== undefined) return null;
+      const borrower = await publicMember(ctx, loan.borrowerId);
+      if (!borrower) return null;
+      return { _id: loan._id, startDate: loan.startDate, tool: await toolSummary(ctx, tool), borrower };
+    }),
+  );
+  return rows.filter((row) => row !== null);
+}
 
 export const updateProfile = userMutation({
   args: { bio: v.optional(v.union(v.string(), v.null())), accent: v.optional(vAccent) },

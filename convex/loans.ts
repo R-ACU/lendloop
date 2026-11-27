@@ -4,12 +4,13 @@ import type { MutationCtx } from "./_generated/server";
 import { loanActivity } from "./lib/automation";
 import { daysBetween, isIsoDate, rangesOverlap, todayIso } from "./lib/dates";
 import { fail } from "./lib/errors";
+import { fileUrl } from "./lib/files";
 import { adminQuery, userMutation, userQuery } from "./lib/functions";
 import { loanPhase } from "./lib/loanPhase";
 import { enqueueLoanEvent } from "./lib/outbox";
 import { rateLimit } from "./lib/rateLimits";
 import { LIMITS, vLoanStatus } from "./lib/validators";
-import { publicMember, toolSummary } from "./lib/views";
+import { publicMember, timesLent, toolSummary } from "./lib/views";
 
 /** Validates a requested range: real ISO dates, not in the past, end >= start, at most 30 days. */
 function validateRange(startDate: string, endDate: string, today: string) {
@@ -285,10 +286,16 @@ export const myListings = userQuery({
               endDate: loan.endDate,
               daysOverdue: loan.endDate < today ? daysBetween(loan.endDate, today) : 0,
               borrower: await publicMember(ctx, loan.borrowerId),
-              activity: await loanActivity(ctx, loan._id),
+              activity: await loanActivity(ctx, loan._id, 6),
             })),
         );
-        return { ...(await toolSummary(ctx, tool)), pendingCount: pending.length, loans };
+        return {
+          ...(await toolSummary(ctx, tool)),
+          description: tool.description,
+          pendingCount: pending.length,
+          timesLent: await timesLent(ctx, tool._id),
+          loans,
+        };
       }),
     );
   },
@@ -312,7 +319,7 @@ export const allLoans = adminQuery({
           startDate: loan.startDate,
           endDate: loan.endDate,
           requestedAt: loan.requestedAt,
-          tool: tool && { _id: tool._id, name: tool.name, removed: tool.removedAt !== undefined },
+          tool: tool && { _id: tool._id, name: tool.name, removed: tool.removedAt !== undefined, photoUrl: await fileUrl(ctx, tool.photoIds[0]) },
           owner: await publicMember(ctx, loan.ownerId),
           borrower: await publicMember(ctx, loan.borrowerId),
           activity: await loanActivity(ctx, loan._id, 1),
@@ -322,3 +329,87 @@ export const allLoans = adminQuery({
   },
 });
 
+
+/**
+ * "Decided" on Incoming: the caller's latest decisions on requests for their own tools
+ * (approved or declined, also when the loan has ended since), newest first.
+ */
+export const recentlyDecided = userQuery({
+  args: {},
+  handler: async (ctx) => {
+    const today = todayIso();
+    const decided = [];
+    for (const status of ["approved", "declined", "returned"] as const) {
+      decided.push(
+        ...(await ctx.db
+          .query("loans")
+          .withIndex("by_owner_status", (q) => q.eq("ownerId", ctx.user._id).eq("status", status))
+          .order("desc")
+          .take(20)),
+      );
+    }
+    const latest = decided
+      .filter((loan) => loan.decidedAt !== undefined)
+      .sort((a, b) => (b.decidedAt ?? 0) - (a.decidedAt ?? 0))
+      .slice(0, 8);
+    return await Promise.all(
+      latest.map(async (loan) => {
+        const tool = await ctx.db.get(loan.toolId);
+        return {
+          _id: loan._id,
+          status: loan.status === "declined" ? ("declined" as const) : ("approved" as const),
+          phase: loanPhase(loan, today),
+          decidedAt: loan.decidedAt!,
+          startDate: loan.startDate,
+          endDate: loan.endDate,
+          tool: tool && (await toolSummary(ctx, tool)),
+          borrower: await publicMember(ctx, loan.borrowerId),
+        };
+      }),
+    );
+  },
+});
+
+/**
+ * "Around you": what happened lately in the neighbourhood, for signed-in members only.
+ * First names and photos only, like everywhere else; no dates of other people's loans.
+ */
+export const recentActivity = userQuery({
+  args: {},
+  handler: async (ctx) => {
+    type Entry = { kind: "lent" | "returned" | "listed"; at: number; toolId: Id<"tools">; actorId: Id<"users">; otherId: Id<"users"> | null };
+    const entries: Entry[] = [];
+    for (const loan of await ctx.db.query("loans").order("desc").take(80)) {
+      if ((loan.status === "approved" || loan.status === "returned") && loan.decidedAt !== undefined) {
+        entries.push({ kind: "lent", at: loan.decidedAt, toolId: loan.toolId, actorId: loan.ownerId, otherId: loan.borrowerId });
+      }
+      if (loan.status === "returned" && loan.returnedAt !== undefined) {
+        entries.push({ kind: "returned", at: loan.returnedAt, toolId: loan.toolId, actorId: loan.borrowerId, otherId: loan.ownerId });
+      }
+    }
+    for (const tool of await ctx.db.query("tools").order("desc").take(20)) {
+      entries.push({ kind: "listed", at: tool._creationTime, toolId: tool._id, actorId: tool.ownerId, otherId: null });
+    }
+    entries.sort((a, b) => b.at - a.at);
+
+    const out = [];
+    for (const entry of entries) {
+      if (out.length >= 6) break;
+      const tool = await ctx.db.get(entry.toolId);
+      if (!tool || tool.removedAt !== undefined) continue;
+      const actor = await publicMember(ctx, entry.actorId);
+      const other = entry.otherId ? await publicMember(ctx, entry.otherId) : null;
+      if (!actor || (entry.otherId && !other)) continue;
+      out.push({
+        key: `${entry.kind}:${entry.toolId}:${entry.at}`,
+        kind: entry.kind,
+        at: entry.at,
+        actor,
+        other,
+        isMe: { actor: entry.actorId === ctx.user._id, other: entry.otherId === ctx.user._id },
+        tool: await toolSummary(ctx, tool),
+      });
+    }
+    return out;
+  },
+});
