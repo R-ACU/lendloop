@@ -30,8 +30,10 @@ export const store = mutation({
 
     const existing = await getCurrentUser(ctx);
     if (existing) {
-      if (existing.firstName !== firstName || existing.email !== email) {
-        await ctx.db.patch(existing._id, { firstName, email });
+      // After onboarding the first name is the member's own choice; only the e-mail follows Clerk.
+      const name = existing.onboardedAt === undefined ? firstName : existing.firstName;
+      if (existing.firstName !== name || existing.email !== email) {
+        await ctx.db.patch(existing._id, { firstName: name, email });
       }
       return existing._id;
     }
@@ -66,7 +68,23 @@ export const me = query({
       avatarUrl: await fileUrl(ctx, user.avatarId),
       coverUrl: await fileUrl(ctx, user.coverId),
       memberSince: user._creationTime,
+      onboardedAt: user.onboardedAt ?? null,
     };
+  },
+});
+
+/**
+ * Finishes the first-run flow for the caller's own row: their block (one of six, validated as
+ * an enum) and the first name others see. There is no user argument, so nobody can onboard
+ * someone else; the profile photo goes through setAvatar as usual.
+ */
+export const completeOnboarding = userMutation({
+  args: { area: vArea, firstName: v.string() },
+  handler: async (ctx, { area, firstName }) => {
+    const name = firstName.trim().replace(/\s+/g, " ");
+    if (!name) fail("INVALID", "Tell your neighbours your first name.");
+    if (name.length > LIMITS.firstName.max) fail("INVALID", `A first name can be at most ${LIMITS.firstName.max} characters.`);
+    await ctx.db.patch(ctx.user._id, { area, firstName: name, onboardedAt: Date.now() });
   },
 });
 

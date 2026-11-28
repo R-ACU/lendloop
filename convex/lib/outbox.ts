@@ -2,7 +2,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { notificationKey } from "./automation";
-import type { LoanEventType, OutboxPayload } from "./validators";
+import { publicSpotLabel, type LoanEventType, type OutboxPayload } from "./validators";
 
 /**
  * Transactional outbox: called inside the same mutation that changes the loan, so the
@@ -40,6 +40,9 @@ export async function enqueueLoanEvent(
     tool: { name: tool?.name ?? "Tool" },
     dates: { start: loan.startDate, end: loan.endDate },
   };
+  // The approval message may name a public pickup spot. "At my place" and every note stay in Convex.
+  const spot = type === "loan.approved" && loan.handover ? publicSpotLabel(loan.handover.spot) : null;
+  if (spot) payload.handover = { spot };
   const outboxId = await ctx.db.insert("outbox", {
     eventId,
     loanId: loan._id,

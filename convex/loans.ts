@@ -9,8 +9,8 @@ import { adminQuery, userMutation, userQuery } from "./lib/functions";
 import { loanPhase } from "./lib/loanPhase";
 import { enqueueLoanEvent } from "./lib/outbox";
 import { rateLimit } from "./lib/rateLimits";
-import { LIMITS, vLoanStatus } from "./lib/validators";
-import { publicMember, timesLent, toolSummary } from "./lib/views";
+import { LIMITS, vHandover, vLoanStatus, type Handover } from "./lib/validators";
+import { handoverView, publicMember, timesLent, toolSummary } from "./lib/views";
 
 /** Validates a requested range: real ISO dates, not in the past, end >= start, at most 30 days. */
 function validateRange(startDate: string, endDate: string, today: string) {
@@ -43,10 +43,32 @@ function requireStatus(loan: Doc<"loans">, status: Doc<"loans">["status"]) {
   if (loan.status !== status) fail("CONFLICT", `This request is ${loan.status}, not ${status}.`);
 }
 
+/** A loan that ends (returned, declined, cancelled) loses its handover: the place and note are deleted. */
+const ENDED = new Set<Doc<"loans">["status"]>(["returned", "declined", "cancelled"]);
+
 async function setStatus(ctx: MutationCtx, loan: Doc<"loans">, patch: Partial<Doc<"loans">>) {
-  await ctx.db.patch(loan._id, patch);
-  return { ...loan, ...patch } as Doc<"loans">;
+  const full = patch.status && ENDED.has(patch.status) ? { ...patch, handover: undefined } : patch;
+  await ctx.db.patch(loan._id, full);
+  return { ...loan, ...full } as Doc<"loans">;
 }
+
+/**
+ * Validates the handover the owner picks when approving: a public spot (no note) or
+ * "my_place" with a short note (required, at most 140 characters), plus an optional time window.
+ */
+function cleanHandover(handover: Handover): Handover {
+  const note = handover.note?.trim() || undefined;
+  const time = handover.time?.trim() || undefined;
+  if (handover.spot === "my_place") {
+    if (!note) fail("INVALID", "Add a short note so the borrower finds your place.");
+    if (note.length > LIMITS.handoverNote.max) fail("INVALID", `The note can be at most ${LIMITS.handoverNote.max} characters.`);
+  } else if (note) {
+    fail("INVALID", "A note is only for handovers at your place.");
+  }
+  if (time && time.length > LIMITS.handoverTime.max) fail("INVALID", `The time can be at most ${LIMITS.handoverTime.max} characters.`);
+  return { spot: handover.spot, note, time };
+}
+
 
 /** Request to borrow a tool. A request is a loan in status `pending`; the owner gets notified. */
 export const request = userMutation({
@@ -99,8 +121,8 @@ export const request = userMutation({
  * pending requests for overlapping days are declined automatically (and notified).
  */
 export const approve = userMutation({
-  args: { loanId: v.id("loans") },
-  handler: async (ctx, { loanId }) => {
+  args: { loanId: v.id("loans"), handover: v.optional(vHandover) },
+  handler: async (ctx, { loanId, handover }) => {
     const loan = await involvedLoan(ctx, loanId, ctx.user._id);
     if (loan.ownerId !== ctx.user._id) fail("FORBIDDEN", "Only the owner can approve.");
     requireStatus(loan, "pending");
@@ -115,7 +137,11 @@ export const approve = userMutation({
       }
     }
     const now = Date.now();
-    const approved = await setStatus(ctx, loan, { status: "approved", decidedAt: now });
+    const approved = await setStatus(ctx, loan, {
+      status: "approved",
+      decidedAt: now,
+      ...(handover ? { handover: cleanHandover(handover) } : {}),
+    });
     await enqueueLoanEvent(ctx, approved, "loan.approved", loan.borrowerId);
 
     const pending = await ctx.db
@@ -189,6 +215,9 @@ export const get = userQuery({
       owner: await publicMember(ctx, loan.ownerId),
       borrower: await publicMember(ctx, loan.borrowerId),
       role: loan.ownerId === ctx.user._id ? ("owner" as const) : involved ? ("borrower" as const) : ("admin" as const),
+      // Only the two people of the loan see where it changes hands; an admin sees only that there is one.
+      handover: involved ? handoverView(loan) : null,
+      hasHandover: loan.handover !== undefined,
       activity: await loanActivity(ctx, loan._id, 10),
     };
   },
@@ -219,6 +248,7 @@ export const myRequests = userQuery({
           returnedAt: loan.returnedAt ?? null,
           tool: tool && (await toolSummary(ctx, tool)),
           owner: await publicMember(ctx, loan.ownerId),
+          handover: handoverView(loan),
           activity: await loanActivity(ctx, loan._id),
         };
       }),
@@ -286,6 +316,7 @@ export const myListings = userQuery({
               endDate: loan.endDate,
               daysOverdue: loan.endDate < today ? daysBetween(loan.endDate, today) : 0,
               borrower: await publicMember(ctx, loan.borrowerId),
+              handover: handoverView(loan),
               activity: await loanActivity(ctx, loan._id, 6),
             })),
         );
@@ -322,6 +353,7 @@ export const allLoans = adminQuery({
           tool: tool && { _id: tool._id, name: tool.name, removed: tool.removedAt !== undefined, photoUrl: await fileUrl(ctx, tool.photoIds[0]) },
           owner: await publicMember(ctx, loan.ownerId),
           borrower: await publicMember(ctx, loan.borrowerId),
+          hasHandover: loan.handover !== undefined,
           activity: await loanActivity(ctx, loan._id, 1),
         };
       }),

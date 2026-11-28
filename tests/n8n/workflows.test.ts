@@ -159,6 +159,14 @@ describe("Verify signature node", () => {
     expect(verify(body, { ts: "12a" })).toMatchObject({ ok: false, reason: "bad_timestamp" });
   });
 
+  test("passes on only the name of a public handover spot; anything else in it is dropped", () => {
+    const withSpot = verify(JSON.stringify({ ...event, handover: { spot: "Library steps", note: "Blue gate, 14 Palm St" } }));
+    expect(withSpot.ok).toBe(true);
+    expect(withSpot.event.handover).toEqual({ spot: "Library steps" });
+    expect(JSON.stringify(withSpot)).not.toContain("Blue gate");
+    expect(verify(JSON.stringify({ ...event, handover: { spot: "" } }))).toMatchObject({ status: 400, reason: "invalid_payload" });
+  });
+
   test("a rejection carries no payload data", () => {
     const out = verify(body, { header: "v1=" + "0".repeat(64) });
     expect(Object.keys(out).sort()).toEqual(["ok", "reason", "status"]);

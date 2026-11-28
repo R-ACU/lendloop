@@ -47,7 +47,7 @@ test("attachMe hands Alex's tools and loans to the signed-in account", async () 
   expect((await me.as.query(api.loans.myListings, {})).map((x) => x.name).sort()).toEqual(
     ["Circular saw", "Extension ladder", "Hand truck", "Pasta machine", "Wheelbarrow"],
   );
-  expect(await me.as.query(api.loans.incoming, {})).toHaveLength(2);
+  expect(await me.as.query(api.loans.incoming, {})).toHaveLength(4);
   expect((await me.as.query(api.loans.myRequests, {})).length).toBeGreaterThan(0);
   expect(await errorCode(t.mutation(internal.seed.attachMe, {}))).toBe("NOT_FOUND");
 

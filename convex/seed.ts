@@ -15,7 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { addDays, todayIso } from "./lib/dates";
 import { fail } from "./lib/errors";
-import type { Accent, Area, Category, Condition, LoanStatus } from "./lib/validators";
+import type { Accent, Area, Category, Condition, Handover, LoanStatus } from "./lib/validators";
 import { NEIGHBOURHOOD } from "./users";
 
 const SEED_PREFIX = "seed|";
@@ -73,14 +73,16 @@ type LoanSeed = {
   note?: string;
   reminders?: number[];
   failedFirstDelivery?: boolean;
+  /** Where the owner said they'd hand it over (approved loans only; ended loans have none). */
+  handover?: Handover;
 };
 
 const LOANS: LoanSeed[] = [
-  { tool: "tent", borrower: "tom", start: -3, end: 3, status: "approved", requestedDaysAgo: 9, note: "Weekend at the lake with the kids." },
-  { tool: "tent", borrower: "lea", start: 14, end: 16, status: "approved", requestedDaysAgo: 2 },
-  { tool: "drill", borrower: "alex", start: -2, end: 5, status: "approved", requestedDaysAgo: 4, note: "Putting up shelves in the hallway." },
+  { tool: "tent", borrower: "tom", start: -3, end: 3, status: "approved", requestedDaysAgo: 9, note: "Weekend at the lake with the kids.", handover: { spot: "lake_loop_park", time: "Fri after 6 pm" } },
+  { tool: "tent", borrower: "lea", start: 14, end: 16, status: "approved", requestedDaysAgo: 2, handover: { spot: "my_place", note: "Yellow door behind the hibiscus hedge, ring twice.", time: "Sat 9 to 11" } },
+  { tool: "drill", borrower: "alex", start: -2, end: 5, status: "approved", requestedDaysAgo: 4, note: "Putting up shelves in the hallway.", handover: { spot: "library_steps", time: "Sat 10 to 12" } },
   { tool: "mixer", borrower: "priya", start: -30, end: -27, status: "returned", requestedDaysAgo: 34 },
-  { tool: "stove", borrower: "lea", start: -6, end: -1, status: "approved", requestedDaysAgo: 10 },
+  { tool: "stove", borrower: "lea", start: -6, end: -1, status: "approved", requestedDaysAgo: 10, handover: { spot: "old_town_cafe" } },
   { tool: "socket", borrower: "tom", start: -20, end: -18, status: "returned", requestedDaysAgo: 22 },
   { tool: "hedge", borrower: "sam", start: 2, end: 4, status: "pending", requestedDaysAgo: 0, note: "The front hedge has gone wild." },
   { tool: "washer", borrower: "lea", start: -12, end: -11, status: "declined", requestedDaysAgo: 14 },
@@ -88,9 +90,11 @@ const LOANS: LoanSeed[] = [
   { tool: "carpet", borrower: "jonas", start: -8, end: -7, status: "cancelled", requestedDaysAgo: 11 },
   { tool: "projector", borrower: "maya", start: -15, end: -14, status: "returned", requestedDaysAgo: 18 },
   { tool: "saw", borrower: "priya", start: -7, end: -2, status: "approved", requestedDaysAgo: 12, reminders: [1, 0] },
-  { tool: "ladder", borrower: "jonas", start: -1, end: 4, status: "approved", requestedDaysAgo: 5 },
+  { tool: "ladder", borrower: "jonas", start: -1, end: 4, status: "approved", requestedDaysAgo: 5, handover: { spot: "my_place", note: "Side gate, the ladder leans on the shed. After 5 pm.", time: "Mon after 5 pm" } },
   { tool: "pasta", borrower: "maya", start: 3, end: 5, status: "pending", requestedDaysAgo: 0, note: "Ravioli night for eight." },
   { tool: "barrow", borrower: "tom", start: 1, end: 2, status: "pending", requestedDaysAgo: 1 },
+  { tool: "truck", borrower: "lea", start: 6, end: 7, status: "pending", requestedDaysAgo: 0, note: "Moving a sofa to the lanai." },
+  { tool: "ladder", borrower: "sam", start: 9, end: 10, status: "pending", requestedDaysAgo: 1, note: "Gutters, before the rain." },
   { tool: "party", borrower: "alex", start: -40, end: -38, status: "returned", requestedDaysAgo: 45 },
 ];
 
@@ -143,6 +147,7 @@ export const run = internalMutation({
         accent: person.accent,
         neighbourhood: NEIGHBOURHOOD,
         area: person.area,
+        onboardedAt: now - person.joinedDaysAgo * DAY,
         avatarId: photo(photos, `people/${person.key}`),
         coverId: person.cover ? photo(photos, `covers/${person.cover}`) : undefined,
       });
@@ -184,6 +189,7 @@ export const run = internalMutation({
         requestedAt,
         decidedAt,
         returnedAt: seed.status === "returned" ? now + (seed.end + 1) * DAY - DAY / 2 : undefined,
+        handover: seed.status === "approved" ? seed.handover : undefined,
       });
       loanCount++;
 
@@ -261,6 +267,7 @@ export const attachMe = internalMutation({
     await ctx.db.patch(me._id, {
       bio: me.bio ?? alex.bio,
       area: me.area ?? alex.area,
+      onboardedAt: me.onboardedAt ?? Date.now(),
       avatarId: me.avatarId ?? alex.avatarId,
       coverId: me.coverId ?? alex.coverId,
     });
@@ -272,6 +279,21 @@ export const attachMe = internalMutation({
       await ctx.storage.delete(id);
     }
     return { userId: me._id, tools, loans };
+  },
+});
+
+/**
+ * Clears `onboardedAt` of one real account so the first-run flow shows again (e2e, demos).
+ * Dev only, like every seed function.
+ */
+export const resetOnboarding = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => {
+    guard();
+    const me = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email.trim())).first();
+    if (!me || me.tokenIdentifier.startsWith(SEED_PREFIX)) fail("NOT_FOUND", "No signed-in account with that e-mail.");
+    await ctx.db.patch(me._id, { onboardedAt: undefined });
+    return { userId: me._id };
   },
 });
 

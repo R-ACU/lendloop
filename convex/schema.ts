@@ -8,6 +8,7 @@ import {
   vAutomationStatus,
   vCategory,
   vCondition,
+  vHandover,
   vLoanEventType,
   vLoanStatus,
   vOutboxPayload,
@@ -34,6 +35,8 @@ export default defineSchema({
     neighbourhood: v.string(),
     /** Optional coarse block inside the neighbourhood (enum, see AREAS). Never an address. */
     area: v.optional(vArea),
+    /** Set by users.completeOnboarding. Without it the app shows the onboarding again next session. */
+    onboardedAt: v.optional(v.number()),
   })
     .index("by_token", ["tokenIdentifier"])
     .index("by_email", ["email"]),
@@ -63,6 +66,11 @@ export default defineSchema({
     requestedAt: v.number(),
     decidedAt: v.optional(v.number()),
     returnedAt: v.optional(v.number()),
+    /**
+     * Where the tool changes hands. Set only by the owner in loans.approve, read only by owner
+     * and borrower, deleted when the loan is returned, declined or cancelled.
+     */
+    handover: v.optional(vHandover),
   })
     .index("by_tool_status", ["toolId", "status"])
     .index("by_borrower", ["borrowerId"])

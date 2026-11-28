@@ -10,7 +10,7 @@ import { loanPhase } from "./lib/loanPhase";
 import { enqueueLoanEvent } from "./lib/outbox";
 import { rateLimit } from "./lib/rateLimits";
 import { LIMITS, vCategory, vCondition } from "./lib/validators";
-import { availability, memberLentCount, publicMember, toolSummary } from "./lib/views";
+import { availability, handoverView, memberLentCount, publicMember, toolSummary } from "./lib/views";
 
 const LIST_LIMIT = 200;
 
@@ -99,6 +99,8 @@ export const get = userQuery({
         phase: loanPhase(loan, today),
         startDate: loan.startDate,
         endDate: loan.endDate,
+        // The caller is the borrower of these loans.
+        handover: handoverView(loan),
       })),
     };
   },
@@ -204,7 +206,7 @@ async function takeDown(
     .withIndex("by_tool_status", (q) => q.eq("toolId", tool._id).eq("status", "pending"))
     .collect();
   for (const loan of pending) {
-    await ctx.db.patch(loan._id, { status: closeAs, decidedAt: Date.now() });
+    await ctx.db.patch(loan._id, { status: closeAs, decidedAt: Date.now(), handover: undefined });
     await enqueueLoanEvent(ctx, { ...loan, status: closeAs }, closeAs === "declined" ? "loan.declined" : "loan.cancelled", loan.borrowerId);
   }
   await ctx.db.patch(tool._id, { removedAt: Date.now(), removedBy: actorId, photoIds: [] });
