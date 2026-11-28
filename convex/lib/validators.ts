@@ -100,6 +100,8 @@ export const vOutboxPayload = v.object({
   type: vLoanEventType,
   loanId: v.string(),
   recipient: v.object({ firstName: v.string(), email: v.optional(v.string()) }),
+  /** First name of the other person on the loan (borrower for the owner, owner for the borrower). Nothing else about them. */
+  counterpart: v.optional(v.object({ firstName: v.string() })),
   tool: v.object({ name: v.string() }),
   dates: v.object({ start: v.string(), end: v.string() }),
   /** Only on loan.approved, only for public spots, only the spot's name. Never a note or "at my place". */

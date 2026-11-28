@@ -7,7 +7,9 @@ import { publicSpotLabel, type LoanEventType, type OutboxPayload } from "./valid
 /**
  * Transactional outbox: called inside the same mutation that changes the loan, so the
  * status change and the notification either both happen or neither does.
- * The payload carries only what the message needs.
+ * The payload carries only what the message needs: the recipient's first name and address, the
+ * other person's first name (the borrower for the owner, the owner for the borrower), tool name,
+ * dates and, on approvals at a public spot, the spot's name.
  */
 export async function enqueueLoanEvent(
   ctx: MutationCtx,
@@ -15,7 +17,8 @@ export async function enqueueLoanEvent(
   type: LoanEventType,
   recipientId: Id<"users">,
 ): Promise<Id<"outbox"> | null> {
-  const [recipient, tool] = await Promise.all([ctx.db.get(recipientId), ctx.db.get(loan.toolId)]);
+  const counterpartId = recipientId === loan.ownerId ? loan.borrowerId : loan.ownerId;
+  const [recipient, counterpart, tool] = await Promise.all([ctx.db.get(recipientId), ctx.db.get(counterpartId), ctx.db.get(loan.toolId)]);
   const eventId = crypto.randomUUID();
   const now = Date.now();
   if (!recipient?.email) {
@@ -37,6 +40,7 @@ export async function enqueueLoanEvent(
     type,
     loanId: loan._id,
     recipient: { firstName: recipient.firstName, email: recipient.email },
+    counterpart: { firstName: counterpart?.firstName ?? "A neighbour" },
     tool: { name: tool?.name ?? "Tool" },
     dates: { start: loan.startDate, end: loan.endDate },
   };

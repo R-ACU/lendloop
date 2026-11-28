@@ -101,9 +101,42 @@ describe("enqueue on every status change", () => {
     const t = setup();
     await pendingLoan(t);
     const [row] = await outbox(t);
-    expect(Object.keys(row.payload).sort()).toEqual(["dates", "eventId", "loanId", "recipient", "tool", "type"]);
+    expect(Object.keys(row.payload).sort()).toEqual(["counterpart", "dates", "eventId", "loanId", "recipient", "tool", "type"]);
     expect(Object.keys(row.payload.recipient).sort()).toEqual(["email", "firstName"]);
+    expect(Object.keys(row.payload.counterpart!)).toEqual(["firstName"]);
     expect(Object.keys(row.payload.tool)).toEqual(["name"]);
+  });
+
+  test("every event names the other person on the loan, by first name only", async () => {
+    const t = setup();
+    const { owner, loanId, toolId } = await pendingLoan(t);
+    await owner.as.mutation(api.loans.approve, { loanId });
+    await owner.as.mutation(api.loans.markReturned, { loanId });
+    const lea = await member(t, "Lea");
+    const declined = await lea.as.mutation(api.loans.request, { toolId, startDate: "2026-12-01", endDate: "2026-12-02" });
+    await owner.as.mutation(api.loans.decline, { loanId: declined });
+    const cancelled = await lea.as.mutation(api.loans.request, { toolId, startDate: "2026-12-05", endDate: "2026-12-06" });
+    await lea.as.mutation(api.loans.cancel, { loanId: cancelled });
+    const rows = (await outbox(t)).map((r) => [r.type, r.payload.recipient.firstName, r.payload.counterpart]);
+    expect(rows).toEqual([
+      ["loan.requested", "Maya", { firstName: "Tom" }],
+      ["loan.approved", "Tom", { firstName: "Maya" }],
+      ["loan.returned", "Tom", { firstName: "Maya" }],
+      ["loan.requested", "Maya", { firstName: "Lea" }],
+      ["loan.declined", "Lea", { firstName: "Maya" }],
+      ["loan.requested", "Maya", { firstName: "Lea" }],
+      ["loan.cancelled", "Maya", { firstName: "Lea" }],
+    ]);
+    for (const row of await outbox(t)) expect(JSON.stringify(row.payload.counterpart)).not.toContain("@");
+  });
+
+  test("a listing removed by an admin names the owner to the borrower", async () => {
+    const t = setup();
+    const { toolId } = await pendingLoan(t);
+    const admin = await member(t, "Ada", { admin: true });
+    await admin.as.mutation(api.tools.adminRemove, { toolId });
+    const cancelled = (await outbox(t)).find((r) => r.type === "loan.cancelled")!;
+    expect([cancelled.payload.recipient.firstName, cancelled.payload.counterpart]).toEqual(["Tom", { firstName: "Maya" }]);
   });
 
   test("a failed mutation enqueues nothing", async () => {

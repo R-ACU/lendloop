@@ -8,7 +8,7 @@ import { logAudit } from "./lib/audit";
 import { notificationKey, reminderKey, upsertEvent, workflowErrorKey } from "./lib/automation";
 import { addDays, daysBetween, isIsoDate, todayIso } from "./lib/dates";
 
-/** Approved loans whose end date is before today. Only the fields the reminder needs. */
+/** Approved loans whose end date is before today. Only the fields the reminder needs (the owner only by first name). */
 export const overdueLoans = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -19,12 +19,13 @@ export const overdueLoans = internalQuery({
       .take(500);
     const out = [];
     for (const loan of loans) {
-      const [borrower, tool] = await Promise.all([ctx.db.get(loan.borrowerId), ctx.db.get(loan.toolId)]);
+      const [borrower, owner, tool] = await Promise.all([ctx.db.get(loan.borrowerId), ctx.db.get(loan.ownerId), ctx.db.get(loan.toolId)]);
       // Without an address there is nobody to remind; the loan still shows as overdue in the app.
       if (!borrower?.email || !tool) continue;
       out.push({
         loanId: loan._id,
         borrower: { firstName: borrower.firstName, email: borrower.email },
+        owner: { firstName: owner?.firstName ?? "The owner" },
         tool: { name: tool.name },
         endDate: loan.endDate,
         daysOverdue: daysBetween(loan.endDate, today),

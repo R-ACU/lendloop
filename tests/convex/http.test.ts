@@ -126,8 +126,10 @@ describe("overdue loans", () => {
       [overdue1, 1],
       [overdue2, 2],
     ].sort());
-    expect(Object.keys(loans[0]).sort()).toEqual(["borrower", "daysOverdue", "endDate", "loanId", "tool"]);
+    expect(Object.keys(loans[0]).sort()).toEqual(["borrower", "daysOverdue", "endDate", "loanId", "owner", "tool"]);
     expect(loans[0].borrower).toEqual({ firstName: "Tom", email: "tom@lendloop.example" });
+    // The reminder names the owner; only the first name, never their address.
+    expect(loans[0].owner).toEqual({ firstName: "Maya" });
   });
 });
 
