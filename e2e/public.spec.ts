@@ -11,16 +11,16 @@ test.describe("public page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Borrow what you need.");
     const list = page.getByRole("list", { name: "Listed tools" });
     await expect(list.getByRole("listitem").first()).toBeVisible();
-    // Data minimisation: no owner names, no photos of listings, no availability.
+    // Data minimisation: no owner names, no photos of listings, no availability, no area.
     await expect(list.locator("img")).toHaveCount(0);
     const owners = /\b(Maya|Jonas|Priya|Tom|Lea|Sam)\b/;
     for (const text of await list.getByRole("listitem").allInnerTexts()) expect(text).not.toMatch(owners);
-    await expect(list).not.toContainText(/overdue|Back |Available/);
+    await expect(list).not.toContainText(/overdue|Back |Available|Canal Side|North Palms|Hibiscus Row|Lake Loop|Old Town|Bayview/);
   });
 
   test("the sign-in button leads to the Clerk sign-in page", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "Sign in to lend or borrow" }).click();
+    await page.getByRole("link", { name: "Sign in to lend or borrow" }).first().click();
     await expect(page).toHaveURL(/\/sign-in/);
     await expect(page.getByRole("heading", { name: "Sign in to lend or borrow" })).toBeVisible();
   });

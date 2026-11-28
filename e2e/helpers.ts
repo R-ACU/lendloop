@@ -17,6 +17,8 @@ export async function signIn(page: Page, path = "/browse") {
   await clerk.signIn({ page, emailAddress: EMAIL });
   await page.goto(path);
   await expect(page.getByRole("button", { name: /member|admin/i }).first()).toBeVisible();
+  // The account row exists once Convex accepted the token and users.store ran: the menu shows the name.
+  await expect(page.locator(".user .uname")).toHaveText(/\S/, { timeout: 20_000 });
 }
 
 /** Runs a Convex CLI command against the local dev deployment (internal functions, seed). */

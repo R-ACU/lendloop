@@ -40,6 +40,9 @@ test("item page: request a date range, and Convex rejects a duplicate with its m
   await signIn(page);
   await openTool(page, "Stand mixer");
   const days = page.locator(".cal-g .cd:not(.past):not(.booked):not(.ow) button");
+  // Near the end of a month the current page has too few free days: use the next month.
+  await expect(days.first()).toBeVisible();
+  if ((await days.count()) < 6) await page.getByRole("button", { name: "Next month" }).click();
   await days.nth(3).click();
   await days.nth(4).click();
   await page.getByLabel(/Note for/).fill("For a birthday cake");
@@ -50,7 +53,7 @@ test("item page: request a date range, and Convex rejects a duplicate with its m
   await days.nth(3).click();
   await days.nth(4).click();
   await page.getByRole("button", { name: "Request to borrow" }).click();
-  await expect(page.getByRole("alert")).toContainText("You already asked for these days.");
+  await expect(page.locator(".err[role=alert]")).toContainText("You already asked for these days.");
 });
 
 test("my requests: cancel an own pending request", async ({ page }) => {
@@ -81,7 +84,7 @@ test("incoming: approve one request and decline another", async ({ page }) => {
 test("my listings: add a tool with a photo, edit it, mark a loan returned, delete it", async ({ page }) => {
   await signIn(page, "/listings");
   await page.getByRole("button", { name: "Add tool" }).first().click();
-  await page.locator('input[type="file"]').setInputFiles(path.resolve("seed/photos/items/projector-1.jpg"));
+  await page.locator('input[type="file"]').setInputFiles(path.resolve("seed/photos/items/projector.webp"));
   await expect(page.getByRole("group", { name: "Cover photo" })).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText("Give it a name.")).toBeVisible();
@@ -144,6 +147,6 @@ test("admin: trusted toggle, automation health, remove a listing with confirmati
   await remove.click();
   await page.getByRole("dialog").getByLabel("Reason").fill("Duplicate listing");
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByText("Listing removed")).toBeVisible();
+  await expect(page.getByRole("status").getByText("Listing removed")).toBeVisible();
   await expect(page.getByRole("button", { name: label, exact: true })).toHaveCount(0);
 });

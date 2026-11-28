@@ -33,20 +33,30 @@ Neighbours own many tools they rarely use, and lending them out is a mess of cha
 
 ## Screenshots
 
+The public page (a fictional brand: story, numbers and reviews are invented, the list of tools is live from Convex) and the signed-in app:
+
+| Landing | Browse | Item page with the lender's block |
+| :---: | :---: | :---: |
+| ![Landing page](docs/img/app-landing-desktop.webp) | ![Browse](docs/img/app-browse-desktop.webp) | ![Item page](docs/img/app-item-desktop.webp) |
+
+| Landing, phone | Browse, phone, dark |
+| :---: | :---: |
+| ![Landing page on a phone](docs/img/app-landing-phone.webp) | ![Browse on a phone in dark mode](docs/img/app-browse-phone-dark.webp) |
+
 The n8n workflows, as exported in `n8n/workflows/`:
 
 | Request notification | Overdue reminders | Error handler |
 | :---: | :---: | :---: |
 | ![Request notification workflow](docs/img/n8n-request-notification.png) | ![Overdue reminders workflow](docs/img/n8n-overdue-reminders.png) | ![Error handler workflow](docs/img/n8n-error-handler.png) |
 
-App screenshots are not committed yet. `npm run screenshots` renders every signed-in screen in light and dark mode, desktop and phone, into `data/shots/` (needs Clerk keys, see [Tests](#tests)). Committed images go to `docs/img/`.
+`npm run screenshots` renders every signed-in screen in light and dark mode, desktop and phone, into `data/shots/` (needs Clerk keys, see [Tests](#tests)). Committed images are in `docs/img/`.
 
 ## Flow
 
-1. A visitor opens `/`: tagline, the list of listed tools (name and category only, from `tools.listPublic`) and a "Sign in to lend or borrow" button that opens Clerk.
+1. A visitor opens `/`: the marketing page of the (fictional) brand with the live list of listed tools (name and category only, from `tools.listPublic`) and "Sign in to lend or borrow" buttons that open Clerk.
 2. After sign-in the client calls `users.store` once. Convex creates the member row from the verified Clerk identity (first name, e-mail), always with role `user`.
 3. Browse (`/browse`): every listed tool with today's availability (available, requested, on loan, overdue), filterable by category.
-4. Item page (`/tools/[id]`): photos, owner's first name and avatar, booked date ranges (without names), a range picker to request a loan.
+4. Item page (`/tools/[id]`): photos, owner's first name and avatar, the owner's block on a hand-drawn map of the neighbourhood (never an address), booked date ranges (without names), a range picker to request a loan.
 5. Requesting creates a loan in status `pending`. In the same Convex transaction an outbox row is written and a delivery is scheduled. Convex POSTs a signed, minimal payload to the n8n "Request notification" workflow, which notifies the owner (mock: a JSON line in `data/notifications.log`) and writes `sent` back to Convex.
 6. Incoming (`/incoming`): the owner approves or declines. Approving declines other pending requests for overlapping days. Each change notifies the borrower the same way.
 7. My listings (`/listings`): own tools, active loans, "mark returned", and the automation activity of each loan ("Notified 5 min ago", "Reminder sent 2 days ago").
@@ -207,6 +217,7 @@ Two roles: `user` (default) and `admin`. The role is a field on the Convex `user
 | Cancel only own pending requests; mark returned only on own tools | `loans.cancel`, `loans.markReturned` | `tests/convex/authorization.test.ts` |
 | Read only loans you own or borrow (others answer "not found") | `loans.get`, `loans.myRequests`, `loans.incoming`, `loans.myListings` | `tests/convex/authorization.test.ts` |
 | Other members never see an e-mail address | `lib/views.ts` `publicMember`, `users.profile` | `tests/convex/authorization.test.ts`, `tests/convex/ui-queries.test.ts` |
+| Location only as one of six blocks (enum), own profile only, never on the public page | `users.updateProfile`, `tools.get`, `tools.listPublic` | `tests/convex/authorization.test.ts` |
 | Admin: remove any listing (soft delete, pending requests cancelled and notified, audited) | `tools.adminRemove` | `tests/convex/authorization.test.ts`, `tests/convex/outbox.test.ts` |
 | Admin: view all loans | `loans.allLoans` | `tests/convex/authorization.test.ts` |
 | Admin: set or unset Trusted Lender (audited) | `admin.setTrustedLender` | `tests/convex/authorization.test.ts` |
@@ -234,18 +245,19 @@ Short version. Threats, file references and tests for each: [SECURITY.md](SECURI
 - The role lives in the Convex database and has no public write path.
 - HMAC-SHA256 in both directions, a separate secret per direction, 5 minute timestamp window, constant-time compare, signature over the exact raw bytes. Missing secret fails closed.
 - Secrets only in `.env.local` / `.env`, Convex env and n8n's encrypted credentials. The long-running n8n process gets no secret in its environment.
-- Public page: name and category only. No owner, no photos (a photo can show the inside of someone's home), no availability.
+- Public page: name and category only. No owner, no listing photos (a photo can show the inside of someone's home), no availability. The marketing photos around the list are the brand's own generated images.
+- Location is a coarse block of the neighbourhood (an enum of six), set by the member and shown on a map the app draws itself. No address, street or coordinates are stored, and no map server is called.
 - Members see first name, avatar, bio and trust badge of others. Never an e-mail address.
 - n8n receives first name, e-mail, tool name and dates. No notes, no owner details for reminders. The outbox copy drops the e-mail once delivered. Log lines mask the address. n8n keeps execution data for 72 hours.
 - Admin actions (listing removal, trust changes, role grants, delivery retries) and rejected signatures go to an audit log.
 
 ## Tests
 
-Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **204 tests in 12 files, all passing, about 2.4 s.**
+Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **226 tests in 12 files, all passing, about 2.1 s.**
 
 | File | Tests | What it covers |
 | :--- | ---: | :--- |
-| `tests/convex/authorization.test.ts` | 21 | Public list, signed-out and unknown callers, own listings only, loan permissions, admin-only functions, role not settable by the client, no e-mail in member views |
+| `tests/convex/authorization.test.ts` | 23 | Public list, signed-out and unknown callers, own listings only, loan permissions, admin-only functions, role not settable by the client, no e-mail in member views, area only for signed-in members and only settable on your own profile |
 | `tests/convex/loans.test.ts` | 15 | Date validation, overlap rules, status transitions, phases, availability, category filter, rate limit |
 | `tests/convex/outbox.test.ts` | 12 | Recipient without e-mail fails once instead of retrying, enqueue on every status change, minimal payload, failed mutation enqueues nothing, signed delivery, retries with backoff, timeout, dead rows, admin retry, e-mail dropped after delivery |
 | `tests/convex/http.test.ts` | 16 | Signature checks (wrong secret, tampered, stale, future, missing headers, wrong path, missing secret), overdue endpoint fields, idempotent write-backs, workflow errors |
@@ -256,12 +268,15 @@ Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-mem
 | `tests/unit/hmac.test.ts` | 7 | HMAC scheme, RFC 4231 known-answer vector, constant-time compare |
 | `tests/unit/dates.test.ts` | 3 | ISO date helpers, inclusive ranges, loan phases |
 | `tests/unit/secrets.test.ts` | 2 | No secret-looking strings in any file git tracks or would track; env files are ignored |
-| `tests/unit/theme.test.ts` | 85 | Design rules: contrast (WCAG AA) per accent and mode, reduced motion, colour tokens |
+| `tests/unit/theme.test.ts` | 105 | Design rules: contrast (WCAG AA) per token pair, accent and mode (incl. lime and sage cards), reduced motion, colour tokens, no gradients |
 
 **End-to-end (Playwright, `e2e/`)**: runs against a running app on port 3240.
 
-- `e2e/public.spec.ts` (4 tests): public page shows only name and category, sign-in button, app pages redirect signed-out visitors, dark mode. Measured: 4 passed against the local app with `E2E_PUBLIC=1 npx playwright test --project=app e2e/public.spec.ts`.
-- `e2e/flows.spec.ts` (7 tests): browse and filter, request, cancel, approve and decline, add/edit/return/delete a listing with a photo, profile edit, admin screens. They need `CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAIL` (Clerk testing tokens, no password in the repo) plus a seeded local Convex. **Without Clerk keys they are skipped**, and they were not run for this README.
+- `e2e/public.spec.ts` (4 tests): public page shows only name and category (no owner, photo, availability or block), sign-in button, app pages redirect signed-out visitors, dark mode.
+- `e2e/flows.spec.ts` (7 tests): browse and filter, request, cancel, approve and decline, add/edit/return/delete a listing with a photo, profile edit, admin screens.
+- `e2e/navigation.spec.ts` (2 tests): every entry of the top navigation and of the phone tab bar opens its page, the sliding indicator ends on the active entry and keeps a gap to the edge of its pill group.
+- The signed-in specs need `CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAIL` (a Clerk dev test user, signed in with Clerk testing tokens, no password in the repo) plus the local Convex; `e2e/global.setup.ts` reseeds it and gives the test user Alex's data and the admin role. Without Clerk keys they are skipped.
+- Measured against the production build on port 3240 with a Clerk development instance: **14 passed** (`npx playwright test --project=app`, setup included, about 1.3 min).
 
 **CI** (`.github/workflows/ci.yml`): job `app` runs lint, typecheck, `npm test` and `npm run build` with placeholder public env; job `compose-smoke` starts n8n with docker compose and random secrets and runs `n8n/ci-smoke.mjs`. The repo has no remote yet, so CI has not run on GitHub. E2E is not part of CI (it needs a Clerk test instance, see [docs/PRODUCTION.md](docs/PRODUCTION.md)).
 
@@ -282,13 +297,15 @@ n8n/
   n8n.mjs               setup, start, convex-env, demo, run-overdue, export
   ci-smoke.mjs          smoke test against a running n8n
 src/
-  app/                  public page, sign-in, (app)/ signed-in screens
-  components/           UI per screen
+  app/                  public page, sign-in, (app)/ signed-in screens, globals.css (all colours and styles)
+  components/           UI per screen; brand/Wordmark.tsx (wordmark and ring mark)
+  fonts/                Allo (text) and LendLoop Display (headings), each with OFL.txt
+  images/               brand photos for the public and sign-in pages (served through next/image)
   proxy.ts              Clerk session and redirects (not authorization)
 tests/                  Vitest: convex/, n8n/, unit/
 e2e/                    Playwright specs
 scripts/                convex.mjs (local deployment), seed.mjs
-seed/photos/            seed images (credits: docs/CREDITS.md)
+seed/photos/            generated seed photos, WebP (credits: docs/CREDITS.md)
 docker-compose.yml      n8n (+ optional self-hosted Convex)
 docs/                   BACKEND.md, N8N.md, PRODUCTION.md, CREDITS.md, img/
 ```
@@ -301,11 +318,10 @@ docs/                   BACKEND.md, N8N.md, PRODUCTION.md, CREDITS.md, img/
 - Secret rotation needs a short outage: there is one secret per direction and no key id.
 - Upload type checks trust the content type Convex stored for the upload; files are not sniffed. Uploads that are never attached are not cleaned up.
 - The Docker path was not run by the author (no Docker on the machine); only the CI smoke job covers it.
-- Signed-in e2e specs were not run for this README.
 - Lists are capped (200 tools, 500 loans for admins) and not paginated.
 - No CSP or extra security headers are configured in `next.config.ts`.
 - What I would change for production: [docs/PRODUCTION.md](docs/PRODUCTION.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Photo credits: [docs/CREDITS.md](docs/CREDITS.md). Font: Allo, SIL Open Font License (`src/fonts/allo/OFL.txt`).
+MIT, see [LICENSE](LICENSE). Photo and font credits: [docs/CREDITS.md](docs/CREDITS.md). Fonts: Allo (`src/fonts/allo/OFL.txt`) and LendLoop Display, derived from Bagel Fat One (`src/fonts/display/OFL.txt`, `FONTLOG.txt`), both SIL Open Font License.
