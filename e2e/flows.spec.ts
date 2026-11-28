@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
-import { requireClerk, signIn } from "./helpers";
+import { convex, requireClerk, signIn } from "./helpers";
 
 /**
  * Signed-in flows against the seeded neighbourhood (see global.setup.ts): the test user owns
@@ -36,7 +36,12 @@ test("browse: hero, all twelve categories, filtering and the role badge", async 
   await expect(page.getByRole("link", { name: "Admin" })).toBeVisible();
 });
 
-test("item page: request a date range, and Convex rejects a duplicate with its message", async ({ page }) => {
+/** Every loan row of the local deployment as JSON text (to check what Convex stores). */
+function loansTable(): string {
+  return convex("data", "loans", "--limit", "500", "--format", "jsonLines");
+}
+
+test("item page: request a date range, the success popup, and Convex rejects a duplicate with its message", async ({ page }) => {
   await signIn(page);
   await openTool(page, "Stand mixer");
   const days = page.locator(".cal-g .cd:not(.past):not(.booked):not(.ow) button");
@@ -47,8 +52,19 @@ test("item page: request a date range, and Convex rejects a duplicate with its m
   await days.nth(4).click();
   await page.getByLabel(/Note for/).fill("For a birthday cake");
   await page.getByRole("button", { name: "Request to borrow" }).click();
-  await expect(page.getByRole("button", { name: "Requested" })).toBeVisible();
-  await expect(page.getByText(/Request sent to/)).toBeVisible();
+  // Full-screen confirmation: headline, tool, dates; focus inside, Escape closes, focus comes back.
+  const popup = page.getByRole("dialog", { name: "request sent" });
+  await expect(popup).toBeVisible();
+  await expect(popup.getByRole("heading", { name: "request sent." })).toBeVisible();
+  await expect(popup).toContainText("Stand mixer");
+  await expect(popup).toContainText(/gets a note/);
+  await expect(popup.getByRole("link", { name: "See my requests" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(popup.getByRole("link", { name: "See my requests" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  await expect(page.getByRole("button", { name: "Requested" })).toBeFocused();
 
   await days.nth(3).click();
   await days.nth(4).click();
@@ -56,29 +72,81 @@ test("item page: request a date range, and Convex rejects a duplicate with its m
   await expect(page.locator(".err[role=alert]")).toContainText("You already asked for these days.");
 });
 
+test("request popup: click outside closes it, See my requests opens the list", async ({ page }) => {
+  await signIn(page);
+  await openTool(page, "Paddleboard");
+  const days = page.locator(".cal-g .cd:not(.past):not(.booked):not(.ow) button");
+  await expect(days.first()).toBeVisible();
+  if ((await days.count()) < 8) await page.getByRole("button", { name: "Next month" }).click();
+  await days.nth(6).click();
+  await days.nth(6).click();
+  await page.getByRole("button", { name: "Request to borrow" }).click();
+  const popup = page.getByRole("dialog", { name: "request sent" });
+  await expect(popup).toBeVisible();
+  await page.mouse.click(8, 8);
+  await expect(popup).toBeHidden();
+
+  await days.nth(8).click();
+  await days.nth(8).click();
+  await page.getByRole("button", { name: "Request to borrow" }).click();
+  await expect(popup).toBeVisible();
+  await popup.getByRole("link", { name: "See my requests" }).click();
+  await expect(page.getByRole("heading", { name: "My requests" })).toBeVisible();
+  await expect(popup).toBeHidden();
+});
+
 test("my requests: cancel an own pending request", async ({ page }) => {
   await signIn(page, "/requests");
   await expect(page.getByRole("heading", { name: "My requests" })).toBeVisible();
+  // The loan the test user borrows (seed: Maya's drill) says where to pick it up; never more than that.
+  await expect(page.getByTestId("pickup").first()).toContainText(/Pick up at Library steps · Sat 10 to 12/);
   const cancel = page.getByRole("button", { name: /Cancel request for Stand mixer/ }).first();
   await cancel.click();
   await expect(page.getByText("Request cancelled")).toBeVisible();
   await expect(page.getByRole("link", { name: /Stand mixer/ }).first()).toContainText("Cancelled");
 });
 
-test("incoming: approve one request and decline another", async ({ page }) => {
+test("incoming: approve with a handover at my place, and decline another", async ({ page }) => {
   await signIn(page, "/incoming");
   const cards = page.locator(".pend");
   const before = await cards.count();
-  expect(before).toBeGreaterThan(0);
+  expect(before).toBeGreaterThan(1);
+  const approvable = cards.filter({ has: page.getByRole("button", { name: "Approve", disabled: false }) });
+  await approvable.first().getByRole("button", { name: "Approve" }).click();
+
+  const sheet = page.getByRole("dialog", { name: "Where do you hand it over?" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("radio")).toHaveCount(7);
+  // "At my place" needs a note; Convex would refuse it too.
+  await sheet.getByRole("radio", { name: "At my place" }).check();
+  await sheet.getByRole("button", { name: "Approve" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("Add a short note");
+  await sheet.getByLabel(/finds you/).fill("Blue gate, 14 Palm St, after 5 pm");
+  await sheet.getByLabel("Pickup time (optional)").fill("Sat 10 to 12");
+  await sheet.getByRole("button", { name: "Approve" }).click();
+
+  const popup = page.getByRole("dialog", { name: "approved" });
+  await expect(popup).toBeVisible();
+  await expect(popup).toContainText("At your place · Sat 10 to 12");
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  await expect(cards).toHaveCount(before - 1);
+  expect(loansTable()).toContain("Blue gate, 14 Palm St");
+
   await cards.first().getByRole("button", { name: "Decline" }).click();
   await expect(page.getByText("Declined", { exact: true }).first()).toBeVisible();
-  await expect(cards).toHaveCount(before - 1);
-  const approvable = cards.filter({ has: page.getByRole("button", { name: "Approve", disabled: false }) });
-  if ((await approvable.count()) > 0) {
-    await approvable.first().getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByText(/Approved · .* notified/)).toBeVisible();
-  }
+  await expect(cards).toHaveCount(before - 2);
   await expect(page.getByRole("heading", { name: "Decided" })).toBeVisible();
+});
+
+test("handover: the owner sees it on the loan, and marking it returned deletes the note in Convex", async ({ page }) => {
+  await signIn(page, "/listings");
+  const loan = page.locator(".loan").filter({ hasText: "Blue gate, 14 Palm St" });
+  await expect(loan).toHaveCount(1);
+  await expect(loan.getByTestId("pickup")).toContainText("Hand over at your place · Sat 10 to 12");
+  await loan.getByRole("button", { name: "Mark returned" }).click();
+  await expect(page.getByText(/marked returned/)).toBeVisible();
+  await expect.poll(() => loansTable()).not.toContain("Blue gate");
 });
 
 test("my listings: add a tool with a photo, edit it, mark a loan returned, delete it", async ({ page }) => {
