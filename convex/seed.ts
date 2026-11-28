@@ -15,7 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { addDays, todayIso } from "./lib/dates";
 import { fail } from "./lib/errors";
-import type { Accent, Category, Condition, LoanStatus } from "./lib/validators";
+import type { Accent, Area, Category, Condition, LoanStatus } from "./lib/validators";
 import { NEIGHBOURHOOD } from "./users";
 
 const SEED_PREFIX = "seed|";
@@ -27,37 +27,39 @@ function guard() {
   }
 }
 
-type Person = { key: string; firstName: string; trusted: boolean; accent: Accent; bio?: string; cover?: string; joinedDaysAgo: number };
+type Person = { key: string; firstName: string; trusted: boolean; accent: Accent; area: Area; bio?: string; cover?: string; joinedDaysAgo: number };
 
 const PEOPLE: Person[] = [
-  { key: "alex", firstName: "Alex", trusted: false, accent: "teal", bio: "Weekend woodworker. Ask me about the saw.", cover: "workshop", joinedDaysAgo: 420 },
-  { key: "maya", firstName: "Maya", trusted: true, accent: "green", bio: "Garden, camping, big dinners. Happy to lend.", cover: "garden", joinedDaysAgo: 700 },
-  { key: "jonas", firstName: "Jonas", trusted: false, accent: "blue", bio: "Fixing bikes and shelves on Sundays.", joinedDaysAgo: 300 },
-  { key: "priya", firstName: "Priya", trusted: true, accent: "violet", bio: "Hosting the street party every summer.", cover: "street", joinedDaysAgo: 650 },
-  { key: "tom", firstName: "Tom", trusted: true, accent: "indigo", bio: "Two left hands, one pressure washer.", joinedDaysAgo: 600 },
-  { key: "lea", firstName: "Lea", trusted: false, accent: "teal", bio: "New to the quarter, borrowing my way in.", joinedDaysAgo: 120 },
-  { key: "sam", firstName: "Sam", trusted: false, accent: "blue", bio: "Movie nights in the courtyard.", joinedDaysAgo: 200 },
+  { key: "alex", firstName: "Alex", trusted: false, accent: "teal", area: "old_town", bio: "Weekend woodworker. Ask me about the saw.", cover: "garage", joinedDaysAgo: 420 },
+  { key: "maya", firstName: "Maya", trusted: true, accent: "green", area: "hibiscus_row", bio: "Garden, camping, big dinners. Happy to lend.", cover: "garden", joinedDaysAgo: 700 },
+  { key: "jonas", firstName: "Jonas", trusted: false, accent: "blue", area: "north_palms", bio: "Fixing bikes and shelves on Sundays.", cover: "lawn", joinedDaysAgo: 300 },
+  { key: "priya", firstName: "Priya", trusted: true, accent: "violet", area: "lake_loop", bio: "Hosting the street party every spring.", cover: "party", joinedDaysAgo: 650 },
+  { key: "tom", firstName: "Tom", trusted: true, accent: "indigo", area: "canal_side", bio: "Two left hands, one pressure washer.", cover: "driveway", joinedDaysAgo: 600 },
+  { key: "lea", firstName: "Lea", trusted: false, accent: "teal", area: "bayview", bio: "New to Palmetto Park, borrowing my way in.", cover: "leaves", joinedDaysAgo: 120 },
+  { key: "sam", firstName: "Sam", trusted: false, accent: "blue", area: "canal_side", bio: "Movie nights on the lanai.", cover: "palms", joinedDaysAgo: 200 },
 ];
 
 type ToolSeed = { key: string; owner: string; name: string; category: Category; condition: Condition; description: string; photos: string[] };
 
 const TOOLS: ToolSeed[] = [
-  { key: "tent", owner: "maya", name: "4-person tent", category: "camping_outdoor", condition: "good", description: "Sleeps four, two doors, up in ten minutes. Dried and packed after every trip.", photos: ["tent-1", "tent-2"] },
-  { key: "drill", owner: "maya", name: "Cordless drill", category: "power_tools", condition: "good", description: "18 V drill driver with two batteries and a 30-piece bit set.", photos: ["cordless-drill-1", "cordless-drill-2"] },
-  { key: "mixer", owner: "maya", name: "Stand mixer", category: "kitchen", condition: "like_new", description: "4.8 L tilt-head mixer with whisk, dough hook and flat beater.", photos: ["stand-mixer-1", "stand-mixer-2"] },
-  { key: "stove", owner: "maya", name: "Camping stove", category: "camping_outdoor", condition: "good", description: "Single-burner gas stove with carry case. Cartridges not included.", photos: ["camping-stove-1", "camping-stove-2"] },
-  { key: "socket", owner: "jonas", name: "Socket set", category: "hand_tools", condition: "good", description: "Metric sockets, ratchet and extension in a sturdy case. 40 pieces.", photos: ["socket-set-1", "socket-set-2"] },
-  { key: "hedge", owner: "jonas", name: "Hedge trimmer", category: "garden", condition: "like_new", description: "Cordless 36 V trimmer, 55 cm blade. Charged and ready.", photos: ["hedge-trimmer-1", "hedge-trimmer-2"] },
-  { key: "washer", owner: "tom", name: "Pressure washer", category: "cleaning", condition: "good", description: "130 bar with patio cleaner and an 8 m hose.", photos: ["pressure-washer-1", "pressure-washer-2"] },
-  { key: "blower", owner: "tom", name: "Leaf blower", category: "garden", condition: "fair", description: "Backpack blower for big autumn piles. Ear defenders included.", photos: ["leaf-blower-1", "leaf-blower-2"] },
-  { key: "carpet", owner: "lea", name: "Carpet cleaner", category: "cleaning", condition: "fair", description: "Spray-and-suck cleaner for carpets and sofas. Shampoo for one room.", photos: ["carpet-cleaner-1"] },
-  { key: "party", owner: "priya", name: "Party tent", category: "party_events", condition: "good", description: "3 x 6 m gazebo with side walls. Four people to set up.", photos: ["party-tent-2", "party-tent-1"] },
-  { key: "projector", owner: "sam", name: "Projector", category: "electronics", condition: "good", description: "Full HD projector with HDMI cable and a pull-down screen.", photos: ["projector-1"] },
-  { key: "saw", owner: "alex", name: "Circular saw", category: "power_tools", condition: "fair", description: "165 mm blade, fresh last month. Guide rail included.", photos: ["circular-saw-1", "circular-saw-2"] },
-  { key: "ladder", owner: "alex", name: "Extension ladder", category: "ladders_access", condition: "worn", description: "3-part aluminium ladder, reaches 7.8 m. Two people to carry.", photos: ["extension-ladder-1"] },
-  { key: "pasta", owner: "alex", name: "Pasta machine", category: "kitchen", condition: "good", description: "Hand-crank roller with two cutters and a table clamp.", photos: ["pasta-machine-2", "pasta-machine-1"] },
-  { key: "barrow", owner: "alex", name: "Wheelbarrow", category: "garden", condition: "fair", description: "Steel tub, 90 litres, new tyre.", photos: ["wheelbarrow-1", "wheelbarrow-2"] },
-  { key: "truck", owner: "alex", name: "Hand truck", category: "moving_transport", condition: "like_new", description: "Folding hand truck, 150 kg. Pneumatic wheels for stairs.", photos: ["hand-truck-1"] },
+  { key: "tent", owner: "maya", name: "4-person tent", category: "camping_outdoor", condition: "good", description: "Sleeps four, two doors, up in ten minutes. Dried and packed after every trip.", photos: ["camping-tent", "camping-tent-2"] },
+  { key: "drill", owner: "maya", name: "Cordless drill", category: "power_tools", condition: "good", description: "18 V drill driver with two batteries and a 30-piece bit set.", photos: ["cordless-drill"] },
+  { key: "mixer", owner: "maya", name: "Stand mixer", category: "kitchen", condition: "like_new", description: "4.8 L tilt-head mixer with whisk, dough hook and flat beater.", photos: ["stand-mixer"] },
+  { key: "stove", owner: "maya", name: "Camping stove", category: "camping_outdoor", condition: "good", description: "Single-burner gas stove with carry case. Cartridges not included.", photos: ["camping-stove"] },
+  { key: "socket", owner: "jonas", name: "Socket set", category: "hand_tools", condition: "good", description: "Metric sockets, ratchet and extension in a sturdy case. 40 pieces.", photos: ["socket-set"] },
+  { key: "hedge", owner: "jonas", name: "Hedge trimmer", category: "garden", condition: "like_new", description: "Cordless 36 V trimmer, 55 cm blade. Charged and ready.", photos: ["hedge-trimmer", "hedge-trimmer-2"] },
+  { key: "washer", owner: "tom", name: "Pressure washer", category: "cleaning", condition: "good", description: "130 bar with patio cleaner and an 8 m hose.", photos: ["pressure-washer", "pressure-washer-2"] },
+  { key: "blower", owner: "tom", name: "Leaf blower", category: "garden", condition: "fair", description: "Backpack blower for palm fronds and driveway sand. Ear defenders included.", photos: ["leaf-blower"] },
+  { key: "carpet", owner: "lea", name: "Carpet cleaner", category: "cleaning", condition: "fair", description: "Spray-and-suck cleaner for carpets and sofas. Shampoo for one room.", photos: ["carpet-cleaner"] },
+  { key: "party", owner: "priya", name: "Party tent", category: "party_events", condition: "good", description: "3 x 6 m gazebo with side walls. Four people to set up.", photos: ["party-tent", "party-tent-2"] },
+  { key: "projector", owner: "sam", name: "Projector", category: "electronics", condition: "good", description: "Full HD projector with HDMI cable and a pull-down screen.", photos: ["projector"] },
+  { key: "saw", owner: "alex", name: "Circular saw", category: "power_tools", condition: "fair", description: "165 mm blade, fresh last month. Guide rail included.", photos: ["circular-saw"] },
+  { key: "ladder", owner: "alex", name: "Extension ladder", category: "ladders_access", condition: "worn", description: "3-part aluminium ladder, reaches 7.8 m. Two people to carry.", photos: ["extension-ladder", "extension-ladder-2"] },
+  { key: "pasta", owner: "alex", name: "Pasta machine", category: "kitchen", condition: "good", description: "Hand-crank roller with two cutters and a table clamp.", photos: ["pasta-machine"] },
+  { key: "barrow", owner: "alex", name: "Wheelbarrow", category: "garden", condition: "fair", description: "Steel tub, 90 litres, new tyre.", photos: ["wheelbarrow"] },
+  { key: "truck", owner: "alex", name: "Hand truck", category: "moving_transport", condition: "like_new", description: "Folding hand truck, 150 kg. Pneumatic wheels for stairs.", photos: ["hand-truck"] },
+  { key: "paddle", owner: "lea", name: "Paddleboard", category: "sports", condition: "good", description: "Inflatable 3.2 m board with pump, paddle and leash. Fits in a hatchback.", photos: ["paddleboard"] },
+  { key: "trailer", owner: "lea", name: "Kids bike trailer", category: "kids_baby", condition: "like_new", description: "Two-seat trailer with rain cover. Hitch fits most bikes.", photos: ["kids-bike-trailer"] },
 ];
 
 /** Offsets in days relative to today. `reminders` = days ago a reminder was sent. */
@@ -140,6 +142,7 @@ export const run = internalMutation({
         bio: person.bio,
         accent: person.accent,
         neighbourhood: NEIGHBOURHOOD,
+        area: person.area,
         avatarId: photo(photos, `people/${person.key}`),
         coverId: person.cover ? photo(photos, `covers/${person.cover}`) : undefined,
       });
@@ -257,6 +260,7 @@ export const attachMe = internalMutation({
     const unusedCover = me.coverId ? alex.coverId : undefined;
     await ctx.db.patch(me._id, {
       bio: me.bio ?? alex.bio,
+      area: me.area ?? alex.area,
       avatarId: me.avatarId ?? alex.avatarId,
       coverId: me.coverId ?? alex.coverId,
     });

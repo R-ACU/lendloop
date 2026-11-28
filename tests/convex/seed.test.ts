@@ -21,7 +21,7 @@ test("seed data follows the loan rules and sends no webhooks", async () => {
   const t = setup();
   vi.stubEnv("ALLOW_SEED", "true");
   const counts = await t.mutation(internal.seed.run, {});
-  expect(counts).toMatchObject({ users: 7, tools: 16 });
+  expect(counts).toMatchObject({ users: 7, tools: 18 });
   expect(await errorCode(t.mutation(internal.seed.run, {}))).toBe("CONFLICT");
 
   const loans = await t.run(async (ctx) => await ctx.db.query("loans").collect());

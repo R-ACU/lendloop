@@ -78,7 +78,7 @@ describe("lend counts and member history", () => {
     await owner.as.mutation(api.loans.approve, { loanId });
     const item = await borrower.as.query(api.tools.get, { toolId });
     expect(item?.owner?.lentCount).toBe(1);
-    expect(item?.owner?.neighbourhood).toBe("Linden Quarter");
+    expect(item?.owner?.neighbourhood).toBe("Palmetto Park");
     expect(item?.timesLent).toBe(1);
     expect(JSON.stringify(item)).not.toContain("@lendloop.example");
   });

@@ -34,7 +34,7 @@ Deployment env vars (`npx convex env set`): `CLERK_JWT_ISSUER_DOMAIN`, `LENDLOOP
 
 | Table | Purpose |
 | :--- | :--- |
-| `users` | Member profile. `email` is used only for notifications and is never returned to other members. `accent` is one of teal, blue, indigo, green, violet. |
+| `users` | Member profile. `email` is used only for notifications and is never returned to other members. `accent` is one of teal, blue, indigo, green, violet. `area` (optional) is one of six blocks of the neighbourhood, never an address. |
 | `tools` | Listings, max 5 photos. Removal is a soft delete (`removedAt`, `removedBy`), photos are deleted from storage. |
 | `loans` | A borrow request is a loan in status `pending`; then `approved`, `declined`, `cancelled` or `returned`. Derived phase: `upcoming`, `active` (approved, today in range), `overdue` (approved, end before today). |
 | `outbox` | Webhook deliveries Convex -> n8n (transactional outbox). |
@@ -45,9 +45,9 @@ Deployment env vars (`npx convex env set`): `CLERK_JWT_ISSUER_DOMAIN`, `LENDLOOP
 
 ## Functions
 
-**users**: `store`, `me` (own account incl. e-mail and role, or `null`), `profile({ userId })` (first name, avatar, cover, accent, bio, trusted badge, listed tools with availability, counts; never e-mail), `updateProfile({ bio?, accent? })`, `generateUploadUrl`, `setAvatar({ storageId | null })`, `setCover({ storageId | null })`.
+**users**: `store`, `me` (own account incl. e-mail and role, or `null`), `profile({ userId })` (first name, avatar, cover, accent, bio, coarse area, trusted badge, listed tools with availability, counts; never e-mail), `updateProfile({ bio?, accent?, area? })` (own row only; `area` is one of six blocks or `null`), `generateUploadUrl`, `setAvatar({ storageId | null })`, `setCover({ storageId | null })`.
 
-**tools**: `listPublic` (only `{ _id, name, category }`: no owner, no photos, no availability), `list({ category? })` (signed-in browse with availability today: `available`, `requested`, `on_loan` with `backOn`, `overdue` with `daysOverdue`), `get({ toolId })` (item page: photos, owner, bookings as date ranges without names, the caller's own open loans), `create`, `update` (own only; photos dropped from the list are deleted), `remove` (own only; refused while an approved loan exists; open requests are declined and notified), `adminRemove({ toolId, reason? })` (admin; open requests cancelled and notified; audited).
+**tools**: `listPublic` (only `{ _id, name, category }`: no owner, no photos, no availability), `list({ category? })` (signed-in browse with availability today: `available`, `requested`, `on_loan` with `backOn`, `overdue` with `daysOverdue`), `get({ toolId })` (item page: photos, owner with their block, bookings as date ranges without names, the caller's own open loans), `create`, `update` (own only; photos dropped from the list are deleted), `remove` (own only; refused while an approved loan exists; open requests are declined and notified), `adminRemove({ toolId, reason? })` (admin; open requests cancelled and notified; audited).
 
 **loans**: `request({ toolId, startDate, endDate, note? })`, `approve`, `decline`, `cancel`, `markReturned`, `get({ loanId })` (owner, borrower or admin), `myRequests`, `incoming` (pending requests on own tools with `conflict` and `expired` hints), `myListings` (own tools with approved loans, pending count and latest automation activity per loan), `allLoans({ status? })` (admin).
 
@@ -108,7 +108,7 @@ Responses: `200 { ok, duplicate }`, `400` invalid body, `401` bad signature, `40
 
 ## Seed
 
-`convex/seed.ts`, refuses unless `ALLOW_SEED=true`. Seven invented neighbours in the Linden Quarter (Alex, Maya, Jonas, Priya, Tom, Lea, Sam; e-mails on `lendloop.example`, tokens `seed|<name>` that can never match a Clerk issuer), the 16 tools of the mockup with photos, loans in every state relative to today (2 overdue, 3 active, 1 upcoming, 4 pending, 4 returned, 1 declined, 1 cancelled) and the automation history n8n would have written. Seeding sends no webhooks. `seed:attachMe` gives the signed-in account Alex's role; `seed:reset` removes seeded data and their files. Photo credits: `docs/CREDITS.md`.
+`convex/seed.ts`, refuses unless `ALLOW_SEED=true`. Seven invented neighbours in Palmetto Park, a fictional Florida neighbourhood (Alex, Maya, Jonas, Priya, Tom, Lea, Sam; e-mails on `lendloop.example`, tokens `seed|<name>` that can never match a Clerk issuer), 18 tools with generated photos, loans in every state relative to today (2 overdue, 3 active, 1 upcoming, 4 pending, 4 returned, 1 declined, 1 cancelled) and the automation history n8n would have written. Seeding sends no webhooks. `seed:attachMe` gives the signed-in account Alex's role; `seed:reset` removes seeded data and their files. Photo credits: `docs/CREDITS.md`.
 
 ## Tests
 
