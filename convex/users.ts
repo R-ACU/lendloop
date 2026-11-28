@@ -6,10 +6,10 @@ import { claimImage, deleteFiles, fileUrl } from "./lib/files";
 import { getCurrentUser, userMutation, userQuery } from "./lib/functions";
 import { rateLimit } from "./lib/rateLimits";
 import { todayIso } from "./lib/dates";
-import { LIMITS, vAccent } from "./lib/validators";
+import { LIMITS, vAccent, vArea } from "./lib/validators";
 import { availability, publicMember, timesLent, toolSummary } from "./lib/views";
 
-export const NEIGHBOURHOOD = "Linden Quarter";
+export const NEIGHBOURHOOD = "Palmetto Park";
 
 function cleanFirstName(raw: string | undefined): string {
   const name = (raw ?? "").trim().split(/\s+/)[0]?.slice(0, 40);
@@ -62,6 +62,7 @@ export const me = query({
       bio: user.bio ?? null,
       accent: user.accent,
       neighbourhood: user.neighbourhood,
+      area: user.area ?? null,
       avatarUrl: await fileUrl(ctx, user.avatarId),
       coverUrl: await fileUrl(ctx, user.coverId),
       memberSince: user._creationTime,
@@ -88,6 +89,7 @@ export const profile = userQuery({
       bio: member.bio ?? null,
       accent: member.accent,
       neighbourhood: member.neighbourhood,
+      area: member.area ?? null,
       trustedLender: member.trustedLender,
       avatarUrl: await fileUrl(ctx, member.avatarId),
       coverUrl: await fileUrl(ctx, member.coverId),
@@ -128,10 +130,16 @@ async function recentlyLent(ctx: QueryCtx, asOwner: Doc<"loans">[]) {
   return rows.filter((row) => row !== null);
 }
 
+/** Edits the caller's own profile only: bio, page accent and the coarse area (null clears it). */
 export const updateProfile = userMutation({
-  args: { bio: v.optional(v.union(v.string(), v.null())), accent: v.optional(vAccent) },
-  handler: async (ctx, { bio, accent }) => {
-    const patch: { bio?: string | undefined; accent?: typeof accent } = {};
+  args: {
+    bio: v.optional(v.union(v.string(), v.null())),
+    accent: v.optional(vAccent),
+    area: v.optional(v.union(vArea, v.null())),
+  },
+  handler: async (ctx, { bio, accent, area }) => {
+    const patch: { bio?: string | undefined; accent?: typeof accent; area?: NonNullable<typeof area> | undefined } = {};
+    if (area !== undefined) patch.area = area ?? undefined;
     if (bio !== undefined) {
       const trimmed = bio?.trim() ?? "";
       if (trimmed.length > LIMITS.bio.max) fail("INVALID", `Bio can be at most ${LIMITS.bio.max} characters.`);

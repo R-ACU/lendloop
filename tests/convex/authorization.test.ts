@@ -50,6 +50,38 @@ describe("public", () => {
   });
 });
 
+describe("area (coarse location)", () => {
+  test("the public list never carries an area, signed-in views carry only the block", async () => {
+    const t = setup();
+    const maya = await member(t, "Maya");
+    await maya.as.mutation(api.users.updateProfile, { area: "canal_side" });
+    const toolId = await listTool(maya, "Stand mixer");
+    const list = await t.query(api.tools.listPublic, {});
+    expect(JSON.stringify(list)).not.toMatch(/area|canal_side/);
+    const tom = await member(t, "Tom");
+    const item = await tom.as.query(api.tools.get, { toolId });
+    expect(item?.owner?.area).toBe("canal_side");
+    expect(Object.keys(item?.owner ?? {})).not.toEqual(expect.arrayContaining(["address", "lat", "lng", "location"]));
+    expect((await tom.as.query(api.users.profile, { userId: maya.id }))?.area).toBe("canal_side");
+  });
+
+  test("a member sets only their own area, only from the list of blocks", async () => {
+    const t = setup();
+    const maya = await member(t, "Maya");
+    const tom = await member(t, "Tom");
+    await maya.as.mutation(api.users.updateProfile, { area: "bayview" });
+    // There is no argument for whose profile: Tom's call can only change Tom.
+    expect(await errorCode(tom.as.mutation(api.users.updateProfile, { area: "old_town", userId: maya.id } as never))).not.toBe("NO_ERROR");
+    await tom.as.mutation(api.users.updateProfile, { area: "old_town" });
+    expect((await maya.as.query(api.users.me, {}))?.area).toBe("bayview");
+    expect((await tom.as.query(api.users.me, {}))?.area).toBe("old_town");
+    expect(await errorCode(tom.as.mutation(api.users.updateProfile, { area: "12 Palm Ave" } as never))).not.toBe("NO_ERROR");
+    await tom.as.mutation(api.users.updateProfile, { area: null });
+    expect((await tom.as.query(api.users.me, {}))?.area).toBeNull();
+    expect(await errorCode(t.mutation(api.users.updateProfile, { area: "bayview" }))).toBe("UNAUTHENTICATED");
+  });
+});
+
 describe("listings", () => {
   test("a user can't edit someone else's tool", async () => {
     const t = setup();

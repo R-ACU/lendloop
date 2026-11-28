@@ -56,7 +56,15 @@ Why LendLoop is built the way it is. Each entry: the decision, the reason, and w
 
 **Why.** The task asks for "name and category only, no owner details". Photos are owner details in disguise: tool photos are taken at home and can show rooms, a garden, a house number or a car plate. Availability is also left out, because "on loan until Friday" says something about the owner's household to strangers.
 
-**Cost.** The public page looks plainer. Photos are shown to signed-in members.
+**Cost.** The live list on the public page is plainer than the rest of it. Listing photos are shown to signed-in members. The marketing sections around the list use the brand's own generated photos (`src/images/`), never member uploads, and say in the footer that the company, its numbers and reviews are fictional.
+
+## A block on a hand-drawn map, never an address
+
+**Decision.** Members can pick one of six blocks of the neighbourhood (`users.area`, an enum: Canal Side, North Palms, Hibiscus Row, Lake Loop, Old Town, Bayview). The item page shows the lender's block on a small map of the fictional Palmetto Park that is drawn in SVG by the app, with the rough walk from your own block ("about 5 min away"). There is no address, street or coordinate anywhere in the data model.
+
+**Why.** Borrowers want to know if a ladder is around the corner or across town; lenders should not have to publish where they live. A coarse block answers the first without the second, and it is a value the server can validate as an enum instead of free text that could hold an address. The map is our own drawing, so no request goes to a map provider and no real place can be matched.
+
+**Cost.** Distances are rough (block to block), and the area only exists for members who set it. The area is returned to signed-in members only (`tools.get`, `users.profile`, `users.me`), never by `tools.listPublic`.
 
 ## Soft delete for listing removal
 

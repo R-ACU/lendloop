@@ -83,6 +83,7 @@ export const get = userQuery({
         ...(await publicMember(ctx, owner))!,
         bio: owner.bio ?? null,
         neighbourhood: owner.neighbourhood,
+        area: owner.area ?? null,
         lentCount: await memberLentCount(ctx, owner._id),
       },
       isMine,

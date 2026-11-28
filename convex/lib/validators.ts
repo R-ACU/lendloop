@@ -27,6 +27,14 @@ export const ACCENTS = ["teal", "blue", "indigo", "green", "violet"] as const;
 export const vAccent = v.union(...ACCENTS.map((c) => v.literal(c)));
 export type Accent = Infer<typeof vAccent>;
 
+/**
+ * Coarse area of the neighbourhood a member lends from: one of six blocks of Palmetto Park.
+ * Deliberately no address, street or coordinates; the item page draws only the block.
+ */
+export const AREAS = ["canal_side", "north_palms", "hibiscus_row", "lake_loop", "old_town", "bayview"] as const;
+export const vArea = v.union(...AREAS.map((a) => v.literal(a)));
+export type Area = Infer<typeof vArea>;
+
 export const vRole = v.union(v.literal("admin"), v.literal("user"));
 export type Role = Infer<typeof vRole>;
 

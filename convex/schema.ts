@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { rateLimitTables } from "convex-helpers/server/rateLimit";
 import {
   vAccent,
+  vArea,
   vAutomationKind,
   vAutomationStatus,
   vCategory,
@@ -31,6 +32,8 @@ export default defineSchema({
     coverId: v.optional(v.id("_storage")),
     accent: vAccent,
     neighbourhood: v.string(),
+    /** Optional coarse block inside the neighbourhood (enum, see AREAS). Never an address. */
+    area: v.optional(vArea),
   })
     .index("by_token", ["tokenIdentifier"])
     .index("by_email", ["email"]),

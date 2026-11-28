@@ -15,7 +15,7 @@ The test counts and file names refer to `npm test` (Vitest + `convex-test`). See
 | 5 | Secret leakage in workflow exports or the repo | Secrets only in env and n8n's encrypted credentials; scans over all tracked files | `tests/n8n/workflows.test.ts`, `tests/unit/secrets.test.ts` |
 | 6 | File upload abuse | Signed-in upload URLs, type and size check on attach, ownership claim, limits | `tests/convex/files.test.ts` |
 | 7 | PII leakage to the public page | Public query returns id, name, category only | `tests/convex/authorization.test.ts`, `e2e/public.spec.ts` |
-| 8 | PII leakage between members and to n8n | Read models without e-mail; minimal webhook payload; masked logs; retention | `tests/convex/authorization.test.ts`, `tests/convex/ui-queries.test.ts`, `tests/convex/outbox.test.ts`, `tests/convex/http.test.ts` |
+| 8 | PII leakage between members and to n8n | Read models without e-mail; location only as a coarse block (enum), never an address; minimal webhook payload; masked logs; retention | `tests/convex/authorization.test.ts`, `tests/convex/ui-queries.test.ts`, `tests/convex/outbox.test.ts`, `tests/convex/http.test.ts` |
 | 9 | Rate abuse | Per-user fixed-window limits | `tests/convex/loans.test.ts` |
 | 10 | Silent automation failure | Recorded failures, dead-letter state, error workflow, admin "Automation health" | `tests/convex/outbox.test.ts`, `tests/convex/http.test.ts`, `tests/n8n/workflows.test.ts` |
 
@@ -120,6 +120,7 @@ The test counts and file names refer to `npm test` (Vitest + `convex-test`). See
 **Protection.**
 - `convex/lib/views.ts` `publicMember`: what one member sees of another: first name, avatar, accent, trust badge. Never e-mail. `users.profile` adds bio, cover and counts. `users.me` is the only query that returns an e-mail, and only the caller's own. `admin.members` has no e-mail either.
 - `tools.get` shows bookings as date ranges without names.
+- Location is only a coarse block of the neighbourhood: `users.area` is an enum of six blocks (`convex/lib/validators.ts` `AREAS`), set by `users.updateProfile` for the caller's own row only (the mutation has no user argument). There is no address, street or coordinate field. Signed-in members see the lender's block on the item page map, which the app draws itself (no map tiles, no request to a map server). `tools.listPublic` never returns it.
 - `convex/lib/outbox.ts` `enqueueLoanEvent`: the payload is `eventId, type, loanId, recipient { firstName, email }, tool { name }, dates`. No notes, no other party, no address.
 - `convex/n8n.ts` `overdueLoans`: `loanId, borrower { firstName, email }, tool { name }, endDate, daysOverdue`. No owner details.
 - `convex/outbox.ts` `markDelivered`: the stored outbox copy drops the e-mail once n8n has the message.
@@ -127,7 +128,7 @@ The test counts and file names refer to `npm test` (Vitest + `convex-test`). See
 - `logRejection` stores only path and reason of a rejected call, never body or headers.
 - `automationEvents.detail` holds event types, dates or short error texts, no personal data.
 
-**Tests.** `tests/convex/authorization.test.ts`: "member views never contain an e-mail address". `tests/convex/ui-queries.test.ts`: activity feed and member history use first names only. `tests/convex/outbox.test.ts`: "the payload carries only what the message needs", "the stored copy drops the e-mail". `tests/convex/http.test.ts`: "returns exactly the approved loans whose end date is before today, with minimal fields".
+**Tests.** `tests/convex/authorization.test.ts`: "member views never contain an e-mail address", "the public list never carries an area, signed-in views carry only the block", "a member sets only their own area, only from the list of blocks". `tests/convex/ui-queries.test.ts`: activity feed and member history use first names only. `tests/convex/outbox.test.ts`: "the payload carries only what the message needs", "the stored copy drops the e-mail". `tests/convex/http.test.ts`: "returns exactly the approved loans whose end date is before today, with minimal fields".
 
 ## 9. Rate abuse
 
