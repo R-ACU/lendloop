@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  // The stylesheet (about 24 KB gzipped) ships inside the HTML: on slow mobile links this saves a
+  // full round trip before the first paint.
+  experimental: { inlineCss: true },
   turbopack: {
     rules: {
       "*.css": {

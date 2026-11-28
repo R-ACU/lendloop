@@ -1,11 +1,7 @@
-import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { ConvexClientProvider } from "@/components/ConvexClientProvider";
 import { ThemeSync } from "@/components/ui/ThemeToggle";
-import { ToastProvider } from "@/components/ui/Toast";
 import { GlobalTooltip } from "@/components/ui/Tooltip";
-import { clerkAppearance } from "@/lib/clerkAppearance";
 import { modeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -18,6 +14,9 @@ const allo = localFont({
   variable: "--font-allo",
   weight: "100 900",
   display: "swap",
+  // Not preloaded: 168 KB would compete with the hero image on slow connections. Text shows at
+  // once in the size-adjusted fallback and swaps to Allo when it arrives.
+  preload: false,
 });
 
 /*
@@ -55,11 +54,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body>
         <ThemeSync />
-        <ClerkProvider appearance={clerkAppearance} signInUrl="/sign-in" signInFallbackRedirectUrl="/browse" afterSignOutUrl="/">
-          <ConvexClientProvider>
-            <ToastProvider>{children}</ToastProvider>
-          </ConvexClientProvider>
-        </ClerkProvider>
+        {/* Clerk and the authenticated Convex client live in AuthProviders (sign-in and app only). */}
+        {children}
         <GlobalTooltip />
       </body>
     </html>

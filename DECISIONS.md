@@ -58,6 +58,14 @@ Why LendLoop is built the way it is. Each entry: the decision, the reason, and w
 
 **Cost.** The live list on the public page is plainer than the rest of it. Listing photos are shown to signed-in members. The marketing sections around the list use the brand's own generated photos (`src/images/`), never member uploads, and say in the footer that the company, its numbers and reviews are fictional.
 
+## Clerk only where a session exists
+
+**Decision.** `ClerkProvider` and the authenticated Convex client sit in `AuthProviders`, mounted by the sign-in page and the signed-in app layout. The public landing uses a plain Convex client without a token, calls only `tools.listPublic`, and inlines its CSS. Allo is not preloaded.
+
+**Why.** The landing never needs a session, but Clerk's scripts (about 350 KB) and a preloaded 168 KB font competed with the first paint on slow mobile links. Measured locally with 4x CPU throttling and Fast 3G, empty cache: first contentful paint went from about 4.0 s to about 3.0 s, largest contentful paint (the hero photo) from about 5.6 s to about 4.2 s on desktop. Without throttling the first paint is about 0.5 s. Signed-in visitors are still redirected by the proxy, which runs on the server and does not need the provider.
+
+**Cost.** Two Convex clients exist in the bundle graph (only one loads per page). The Playwright sign-in helper starts on `/sign-in`, because the landing has no `window.Clerk`.
+
 ## A block as a word, never an address, and no map
 
 **Decision.** Members pick one of six blocks of the neighbourhood (`users.area`, an enum: Canal Side, North Palms, Hibiscus Row, Lake Loop, Old Town, Bayview), first during onboarding. Signed-in members see the lender's block as a small text chip on the item page ("Bayview"). There is no address, street or coordinate anywhere on a profile. An earlier version drew the blocks on a small map of the fictional Palmetto Park; it was removed.

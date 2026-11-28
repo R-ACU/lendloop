@@ -13,7 +13,8 @@ export function requireClerk() {
 
 /** Signs the test user in through Clerk's testing token flow (no password in the repo). */
 export async function signIn(page: Page, path = "/browse") {
-  await page.goto("/");
+  // The public landing does not load Clerk at all (see AuthProviders), so sign in from /sign-in.
+  await page.goto("/sign-in");
   await clerk.signIn({ page, emailAddress: EMAIL });
   await page.goto(path);
   await expect(page.getByRole("button", { name: /member|admin/i }).first()).toBeVisible();
