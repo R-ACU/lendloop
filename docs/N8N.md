@@ -25,7 +25,7 @@ Three n8n workflows handle everything that leaves the app: request notifications
 | :--- | :--- |
 | Convex webhook | `POST /webhook/lendloop/request-notification`, raw body on, answers through response nodes. |
 | Read raw body, Prepare check, Sign raw body | Takes the exact request bytes and computes the expected HMAC-SHA256 over `${timestamp}.${rawBody}` with the **outbound** secret (n8n credential). |
-| Verify signature | `v1=<hex>` format, timestamp within 5 minutes (past or future), constant-time compare, then a strict payload check (UUID event id, known event type, required fields). Passes on only `eventId, type, loanId, recipient { firstName, email }, tool { name }, dates`. |
+| Verify signature | `v1=<hex>` format, timestamp within 5 minutes (past or future), constant-time compare, then a strict payload check (UUID event id, known event type, required fields). Passes on only `eventId, type, loanId, recipient { firstName, email }, tool { name }, dates` and, on approvals at a public spot, `handover { spot }`. |
 | Valid? → false | `401` (bad or missing signature, stale timestamp) or `400` (signed but malformed), one log line with the reason only, nothing is sent. |
 | Build message, Send (mock) | One message per event type, written as a JSON line to `data/notifications.log` (address masked). A real channel (Send Email, Slack, Discord) replaces this one node and uses the same fields. |
 | Accept | `200 { ok, eventId }` to Convex as soon as the message is out. |

@@ -58,13 +58,37 @@ Why LendLoop is built the way it is. Each entry: the decision, the reason, and w
 
 **Cost.** The live list on the public page is plainer than the rest of it. Listing photos are shown to signed-in members. The marketing sections around the list use the brand's own generated photos (`src/images/`), never member uploads, and say in the footer that the company, its numbers and reviews are fictional.
 
-## A block on a hand-drawn map, never an address
+## A block as a word, never an address, and no map
 
-**Decision.** Members can pick one of six blocks of the neighbourhood (`users.area`, an enum: Canal Side, North Palms, Hibiscus Row, Lake Loop, Old Town, Bayview). The item page shows the lender's block on a small map of the fictional Palmetto Park that is drawn in SVG by the app, with the rough walk from your own block ("about 5 min away"). There is no address, street or coordinate anywhere in the data model.
+**Decision.** Members pick one of six blocks of the neighbourhood (`users.area`, an enum: Canal Side, North Palms, Hibiscus Row, Lake Loop, Old Town, Bayview), first during onboarding. Signed-in members see the lender's block as a small text chip on the item page ("Bayview"). There is no address, street or coordinate anywhere on a profile. An earlier version drew the blocks on a small map of the fictional Palmetto Park; it was removed.
 
-**Why.** Borrowers want to know if a ladder is around the corner or across town; lenders should not have to publish where they live. A coarse block answers the first without the second, and it is a value the server can validate as an enum instead of free text that could hold an address. The map is our own drawing, so no request goes to a map provider and no real place can be matched.
+**Why.** Borrowers want to know if a ladder is around the corner or across town; lenders should not have to publish where they live. A coarse block answers the first without the second, and it is a value the server can validate as an enum instead of free text that could hold an address. A map, even of six blocks, invites reading more precision into it than there is and took a large card for one word of information.
 
-**Cost.** Distances are rough (block to block), and the area only exists for members who set it. The area is returned to signed-in members only (`tools.get`, `users.profile`, `users.me`), never by `tools.listPublic`.
+**Cost.** No "about 5 minutes away". The area is returned to signed-in members only (`tools.get`, `users.profile`, `users.me`), never by `tools.listPublic`.
+
+## Handover per loan, not per profile
+
+**Decision.** Where a tool changes hands is part of the loan, not of anyone's profile. When the owner approves, the approve sheet asks "Where do you hand it over?": one of six public spots of Palmetto Park (Library steps, Lake Loop park entrance, Old Town café patio, Canal Side boat ramp, Community garden gate, Bayview mailbox kiosk) or "At my place" with a required note of at most 140 characters, plus an optional time window. It is stored as `loans.handover = { spot, note?, time? }`, set only in `loans.approve`, returned only to the owner and the borrower of that loan, and deleted (patched to `undefined`) when the loan is returned, declined or cancelled. n8n gets only the name of a public spot, never "at my place", the note or the time. There is no chat.
+
+**Why.** People still have to meet. Without a place in the app they swap addresses in a chat, which then sits on a profile or in a message history forever. A public spot covers most loans without anyone saying where they live. When a lender prefers their gate, the note is given to one person, for one loan, and is gone once the tool is back. Keeping it on the loan means the existing "you are part of this loan" check already decides who may read it; nothing new has to be shared with other members, admins or n8n.
+
+**Cost.** Owners pick the place, borrowers cannot suggest another one (no chat by design). The note is free text, so the server cannot stop an owner from writing more than needed; it is limited to 140 characters, shown only to the two people, and deleted with the end of the loan. Admins see only that a handover exists.
+
+## Onboarding on first sign-in
+
+**Decision.** A member without `onboardedAt` gets a three-step welcome after sign-in: how LendLoop works, pick your block, check your first name and add a photo. `users.completeOnboarding` sets block, first name and `onboardedAt` for the caller's own row (no user argument). Skipping hides it for this browser session; the next session asks again until it is done.
+
+**Why.** The block is what makes the board useful ("is it near?") and it was buried in the profile editor. Asking once, early, with the promise "Neighbours see your block, never your address. We never ask for it." sets the privacy expectation before anyone lists a tool. The first name comes from Clerk and can be corrected here; after onboarding, `users.store` no longer overwrites it from Clerk.
+
+**Cost.** One more field on `users`. Members who skip every session never set a block; they still can on their profile.
+
+## Native `<dialog>` for sheets and confirmations
+
+**Decision.** The approve sheet, the success confirmations ("request sent.", "approved.") and onboarding use one `Sheet` component on a native modal `<dialog>` with CSS transitions, not a dialog library.
+
+**Why.** The browser puts a modal dialog in the top layer and makes the rest of the page inert, so focus cannot leave it, without a script injecting `<style>` tags for scroll locking (which a strict CSP would block, the reason Radix dialogs are avoided in the other demos). Escape, a click on the backdrop, a Tab wrap and focus return are a few lines on top. Reduced motion turns every transition off globally.
+
+**Cost.** The older `Modal` (command palette, delete confirmations) is still a portal-based overlay; two patterns live side by side until it is migrated.
 
 ## Soft delete for listing removal
 

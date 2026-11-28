@@ -18,6 +18,7 @@ The test counts and file names refer to `npm test` (Vitest + `convex-test`). See
 | 8 | PII leakage between members and to n8n | Read models without e-mail; location only as a coarse block (enum), never an address; minimal webhook payload; masked logs; retention | `tests/convex/authorization.test.ts`, `tests/convex/ui-queries.test.ts`, `tests/convex/outbox.test.ts`, `tests/convex/http.test.ts` |
 | 9 | Rate abuse | Per-user fixed-window limits | `tests/convex/loans.test.ts` |
 | 10 | Silent automation failure | Recorded failures, dead-letter state, error workflow, admin "Automation health" | `tests/convex/outbox.test.ts`, `tests/convex/http.test.ts`, `tests/n8n/workflows.test.ts` |
+| 11 | Location leakage through handovers | Handover on the loan, not the profile; set only by the owner; read only by owner and borrower; deleted when the loan ends; n8n gets only a public spot's name | `tests/convex/handover.test.ts`, `tests/n8n/workflows.test.ts`, `e2e/flows.spec.ts` |
 
 ## 1. IDOR (insecure direct object reference)
 
@@ -120,7 +121,7 @@ The test counts and file names refer to `npm test` (Vitest + `convex-test`). See
 **Protection.**
 - `convex/lib/views.ts` `publicMember`: what one member sees of another: first name, avatar, accent, trust badge. Never e-mail. `users.profile` adds bio, cover and counts. `users.me` is the only query that returns an e-mail, and only the caller's own. `admin.members` has no e-mail either.
 - `tools.get` shows bookings as date ranges without names.
-- Location is only a coarse block of the neighbourhood: `users.area` is an enum of six blocks (`convex/lib/validators.ts` `AREAS`), set by `users.updateProfile` for the caller's own row only (the mutation has no user argument). There is no address, street or coordinate field. Signed-in members see the lender's block on the item page map, which the app draws itself (no map tiles, no request to a map server). `tools.listPublic` never returns it.
+- Location is only a coarse block of the neighbourhood: `users.area` is an enum of six blocks (`convex/lib/validators.ts` `AREAS`), set by `users.updateProfile` for the caller's own row only (the mutation has no user argument). There is no address, street or coordinate field on a profile. Signed-in members see the lender's block as a text chip on the item page; there is no map. `tools.listPublic` never returns it. `users.completeOnboarding` (first sign-in) sets the block from the same enum, again only for the caller's own row. Where a tool changes hands is part of the loan, see 11.
 - `convex/lib/outbox.ts` `enqueueLoanEvent`: the payload is `eventId, type, loanId, recipient { firstName, email }, tool { name }, dates`. No notes, no other party, no address.
 - `convex/n8n.ts` `overdueLoans`: `loanId, borrower { firstName, email }, tool { name }, endDate, daysOverdue`. No owner details.
 - `convex/outbox.ts` `markDelivered`: the stored outbox copy drops the e-mail once n8n has the message.
@@ -150,7 +151,23 @@ The test counts and file names refer to `npm test` (Vitest + `convex-test`). See
 
 **Tests.** `tests/convex/outbox.test.ts`: "non-2xx is retried with exponential backoff, each failure recorded, dead after the last attempt", "a network error is a failure too and recovers on the next attempt", "a hanging webhook times out and is retried", "missing configuration is recorded as a failure, not swallowed", "an admin can put a dead delivery back into the queue", "a failed mutation enqueues nothing". `tests/convex/http.test.ts`: workflow errors stored once and shown in automation health. `tests/n8n/workflows.test.ts`: retries on every HTTP node, error workflow set on both workflows.
 
+## 11. Location leakage through handovers
+
+**Threat.** To hand a tool over, people need a place. If that place lives on a profile, every member (and every admin, and n8n) learns where someone lives. If it is a free-text field anywhere public, it can hold a full address. If it stays after the loan, it piles up into a list of who lives where.
+
+**Protection.**
+- `convex/schema.ts`: `loans.handover = { spot, note?, time? }` on the loan. Profiles have no place field at all. `spot` is one of six public spots or `my_place` (`convex/lib/validators.ts` `vHandoverSpot`).
+- `convex/loans.ts` `approve`: the only write path. Only the owner of that loan (`FORBIDDEN` for the borrower, `NOT_FOUND` for everyone else). `cleanHandover`: `my_place` needs a note of 1 to 140 characters, public spots take no note, the time window is at most 40 characters.
+- Read: `convex/lib/views.ts` `handoverView` is called only in views where the caller is owner or borrower: `loans.get` (involved only; admins get `handover: null` and `hasHandover`), `loans.myRequests` (borrower), `loans.myListings` (owner), `tools.get` `myLoans` (borrower). `loans.allLoans` (admin) carries only `hasHandover`. Lists for other members, member pages, activity feeds and `tools.listPublic` never include it.
+- Deletion: `setStatus` in `convex/loans.ts` patches `handover` to `undefined` whenever a loan becomes `returned`, `declined` or `cancelled`; `takeDown` in `convex/tools.ts` does the same for requests closed by a listing removal.
+- n8n: `enqueueLoanEvent` (`convex/lib/outbox.ts`) adds `handover: { spot: "<name>" }` only to `loan.approved` and only for a public spot. "At my place", the note and the time never leave Convex. The n8n "Verify signature" node passes on only `handover.spot`.
+- No chat, so there is no second place where addresses could be swapped and kept.
+
+**Tests.** `tests/convex/handover.test.ts`: "only the owner can set a handover, and only when approving", "a place needs a short note; public spots take none; unknown spots are refused", "only owner and borrower see it; admins see only that there is one; nobody else sees anything", "marking the loan returned deletes the handover", "decline, cancel and listing removal delete it too", "a handover at the owner's place sends nothing about it", "a public spot sends only its name". `tests/n8n/workflows.test.ts`: "passes on only the name of a public handover spot". `e2e/flows.spec.ts`: approve with a note at the owner's place, the note is in Convex, marking the loan returned removes it from the stored row.
+
 ## Known limits
+
+- **Handover notes are free text.** The server limits length and who can read them, not content. An owner can write their full address there for one borrower; it is deleted when the loan ends, but until then it is in the database (and in Convex backups).
 
 - **Replay window for reads.** A captured signed `GET /n8n/overdue-loans` can be replayed within 5 minutes and returns first names and e-mails of overdue borrowers. There is no nonce store. Over HTTPS this needs a leaked request first.
 - **No replay memory in n8n.** The notification webhook does not remember event ids. A captured, correctly signed event replayed within 5 minutes sends the message again (the Convex record stays single).
