@@ -20,6 +20,15 @@ describe("public", () => {
     expect(JSON.stringify(list)).not.toContain(maya.id);
   });
 
+  test("listPublic lists the newest tools first (the landing shows the six newest)", async () => {
+    const t = setup();
+    const maya = await member(t, "Maya");
+    for (const name of ["Ladder", "Tent", "Mixer"]) await listTool(maya, name);
+    const list = await t.query(api.tools.listPublic, {});
+    expect(list.map((tool) => tool.name)).toEqual(["Mixer", "Tent", "Ladder"]);
+    for (const tool of list) expect(Object.keys(tool).sort()).toEqual(["_id", "category", "name"]);
+  });
+
   test("listPublic hides removed listings", async () => {
     const t = setup();
     const maya = await member(t, "Maya");
