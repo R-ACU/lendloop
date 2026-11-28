@@ -21,6 +21,7 @@ import {
   TriangleAlert,
   UsersRound,
   Webhook,
+  MapPinCheck,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -184,6 +185,12 @@ function AllLoans({ loans }: { loans: Loan[] }) {
               <span className="nm">
                 {l.tool?.name ?? "Tool"}
                 {l.tool?.removed ? <span className="muted"> · removed</span> : null}
+                {l.hasHandover ? (
+                  <span className="spot-chip" data-tip="Handover set (only the two neighbours see where)">
+                    <MapPinCheck className="lucide" aria-hidden />
+                    Handover
+                  </span>
+                ) : null}
               </span>
               <span className="duo" data-tip={`${l.owner?.firstName ?? "?"} → ${l.borrower?.firstName ?? "?"}`}>
                 <Avatar member={l.owner} size="sm" alt="" />

@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { BadgeCheck, CalendarRange, ChevronRight, HandHelping, LayoutGrid, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Avatar } from "@/components/ui/Avatar";
@@ -13,9 +13,11 @@ import { CountUp } from "@/components/ui/CountUp";
 import { PhasePill } from "@/components/ui/Pills";
 import { Rise } from "@/components/ui/Rise";
 import { Segmented } from "@/components/ui/Segmented";
+import { Pickup } from "@/components/ui/Pickup";
 import { Thumb } from "@/components/ui/Thumb";
 import { useToast } from "@/components/ui/Toast";
 import { describeActivity } from "@/lib/activity";
+import { spotIcon, spotName } from "@/lib/handover";
 import { category } from "@/lib/categories";
 import { cn } from "@/lib/cn";
 import { addDays, dayOfMonth, daysBetween, fmtDay, fmtRange, mondayOf, todayIso } from "@/lib/dates";
@@ -156,6 +158,7 @@ function NowCard({ requests }: { requests: Req[] }) {
             </small>
           </div>
         </div>
+        {now.handover ? <Pickup handover={now.handover} ownerName={now.owner?.firstName ?? null} as="borrower" /> : null}
         {now.activity[0] ? <small className="muted">{describeActivity(now.activity[0]).sentence}</small> : null}
       </div>
     </Rise>
@@ -299,7 +302,10 @@ function AllRequests({ requests }: { requests: Req[] }) {
               }}
             >
               <Thumb url={r.tool?.photoUrl} name={r.tool?.name ?? "Tool"} cat={r.tool?.category} />
-              <span className="nm">{r.tool?.name ?? "Removed tool"}</span>
+              <span className="nm">
+                {r.tool?.name ?? "Removed tool"}
+                {r.handover ? <SpotChip r={r} /> : null}
+              </span>
               <span className="who owner-c">
                 <Avatar member={r.owner} size="sm" alt="" />
                 {r.owner?.firstName}
@@ -337,5 +343,17 @@ function AllRequests({ requests }: { requests: Req[] }) {
         )}
       </div>
     </Rise>
+  );
+}
+
+/** Where an approved loan is picked up, as a small chip in the list; the full note is on the item page. */
+function SpotChip({ r }: { r: Req }) {
+  if (!r.handover) return null;
+  const name = spotName(r.handover, r.owner?.firstName ?? null);
+  return (
+    <span className="spot-chip" data-tip={`Pick up at ${name}${r.handover.time ? ` · ${r.handover.time}` : ""}`}>
+      {createElement(spotIcon(r.handover.spot), { className: "lucide", "aria-hidden": true })}
+      {name}
+    </span>
   );
 }

@@ -4,10 +4,12 @@ import { AlarmClock, Check, Workflow } from "lucide-react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Avatar, type AvatarMember } from "@/components/ui/Avatar";
 import { PhasePill, type LoanPhase } from "@/components/ui/Pills";
+import { Pickup } from "@/components/ui/Pickup";
 import { Thumb } from "@/components/ui/Thumb";
 import { chronological, describeActivity, hasFailure, type Activity } from "@/lib/activity";
 import type { Category } from "@/lib/categories";
 import { cn } from "@/lib/cn";
+import type { HandoverView } from "@/lib/handover";
 import { addDays, daysBetween, fmtDay, todayIso } from "@/lib/dates";
 import { useEnter } from "@/lib/motion";
 
@@ -19,6 +21,7 @@ export type LoanCardData = {
   daysOverdue: number;
   borrower: (AvatarMember & { _id: Id<"users"> }) | null;
   activity: Activity[];
+  handover?: HandoverView | null;
 };
 
 /** A loan of one of my tools: who has it, a time track, Mark returned and what the automation did. */
@@ -94,6 +97,7 @@ export function LoanCard({
           </div>
         </div>
       )}
+      {loan.handover ? <Pickup handover={loan.handover} ownerName={null} as="owner" /> : null}
       <Automation loan={loan} />
     </div>
   );

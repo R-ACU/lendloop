@@ -12,6 +12,7 @@ import { useSlider } from "@/components/ui/useSlider";
 import { cn } from "@/lib/cn";
 import { useDelayed } from "@/lib/motion";
 import { SessionProvider, useAppQuery, useSession } from "@/lib/session";
+import { OnboardingGate } from "@/components/onboarding/Onboarding";
 import { CommandPalette } from "./CommandPalette";
 import { Logo } from "./Logo";
 
@@ -106,6 +107,7 @@ function Shell({ children }: { children: ReactNode }) {
         <ActiveNav render={(active) => <TabBar active={active} pending={pending} />} />
       </Suspense>
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
+      {ready ? <OnboardingGate /> : null}
     </>
   );
 }

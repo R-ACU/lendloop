@@ -108,3 +108,10 @@ export function useDelayed(waiting: boolean, ms = 400): boolean {
   }, [waiting, ms]);
   return waiting && late;
 }
+
+/** The last non-null value: keeps a closing sheet's content on screen while it animates out. */
+export function useLastValue<T>(value: T | null): T | null {
+  const [last, setLast] = useState<T | null>(value);
+  if (value !== null && value !== last) setLast(value);
+  return value ?? last;
+}

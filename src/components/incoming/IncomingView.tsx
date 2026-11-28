@@ -2,6 +2,9 @@
 
 import type { FunctionReturnType } from "convex/server";
 import { BadgeCheck, Check, CheckCheck, History, Inbox, MessageCircle, TriangleAlert, X } from "lucide-react";
+import { SuccessOverlay, type SuccessInfo } from "@/components/ui/SuccessOverlay";
+import { spotIcon, spotName } from "@/lib/handover";
+import { ApproveSheet, type HandoverInput } from "./ApproveSheet";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -37,15 +40,46 @@ function Incoming() {
   const toast = useToast();
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [approving, setApproving] = useState<Pending | null>(null);
+  const [done, setDone] = useState<SuccessInfo | null>(null);
   const open = [...(incoming ?? [])].sort((a, b) => a.requestedAt - b.requestedAt);
 
+  /** Approve with the handover from the sheet; on success the sheet gives way to the confirmation. */
+  const approveWith = async (r: Pending, handover: HandoverInput) => {
+    try {
+      await approve({ loanId: r._id, handover });
+    } catch (e) {
+      throw new Error(errorMessage(e));
+    }
+    const who = r.borrower?.firstName ?? "The borrower";
+    const Icon = spotIcon(handover.spot);
+    setApproving(null);
+    setDone({
+      title: "approved.",
+      line: `${who} gets a note with the dates and where to pick it up.`,
+      tool: { name: r.tool?.name ?? "Tool", photoUrl: r.tool?.photoUrl ?? null, category: r.tool?.category },
+      startDate: r.startDate,
+      endDate: r.endDate,
+      extra: {
+        Icon,
+        text: `${handover.spot === "my_place" ? "At your place" : spotName({ spot: handover.spot, note: null, time: null }, null)}${handover.time ? ` · ${handover.time}` : ""}`,
+      },
+      primary: { label: "See my listings", href: "/listings" },
+      secondary: "Back to requests",
+    });
+  };
+
   const decide = async (r: Pending, ok: boolean) => {
+    if (ok) {
+      setApproving(r);
+      return;
+    }
     setErrors((e) => ({ ...e, [r._id]: "" }));
     setLeaving((s) => new Set(s).add(r._id));
     await new Promise((res) => setTimeout(res, motionReduced() ? 0 : 320));
     try {
-      await (ok ? approve : decline)({ loanId: r._id });
-      toast(ok ? `Approved · ${r.borrower?.firstName ?? "Borrower"} notified` : "Declined", { icon: ok ? Check : X });
+      await decline({ loanId: r._id });
+      toast("Declined", { icon: X });
     } catch (e) {
       setErrors((x) => ({ ...x, [r._id]: errorMessage(e) }));
     } finally {
@@ -113,6 +147,21 @@ function Incoming() {
           )}
         </div>
       </Rise>
+      <ApproveSheet
+        target={
+          approving
+            ? {
+                borrowerName: approving.borrower?.firstName ?? "The borrower",
+                tool: { name: approving.tool?.name ?? "Tool", photoUrl: approving.tool?.photoUrl ?? null, category: approving.tool?.category },
+                startDate: approving.startDate,
+                endDate: approving.endDate,
+              }
+            : null
+        }
+        onClose={() => setApproving(null)}
+        onApprove={(handover) => approveWith(approving!, handover)}
+      />
+      <SuccessOverlay info={done} onClose={() => setDone(null)} />
     </>
   );
 }

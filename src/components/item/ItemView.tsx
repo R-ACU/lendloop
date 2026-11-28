@@ -18,15 +18,12 @@ import {
   Package,
   Pencil,
   Repeat2,
-  Send,
   ShieldCheck,
   Sparkles,
   Text,
   Trees,
   TriangleAlert,
   BadgeCheck,
-  Footprints,
-  Map as MapIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -42,12 +39,13 @@ import { category, condition } from "@/lib/categories";
 import { cn } from "@/lib/cn";
 import { addDays, ago, fmtDay, fmtRange, MONTHS_LONG, rangeDays, todayIso } from "@/lib/dates";
 import { describeActivity } from "@/lib/activity";
-import { area, walkMinutes } from "@/lib/areas";
+import { area } from "@/lib/areas";
 import { errorMessage } from "@/lib/errors";
 import { EntranceContext, useDelayed, useFirstVisit } from "@/lib/motion";
 import { useCancelRequest } from "@/lib/mutations";
-import { useAppQuery, useSession } from "@/lib/session";
-import { AreaMap } from "./AreaMap";
+import { useAppQuery } from "@/lib/session";
+import { Pickup } from "@/components/ui/Pickup";
+import { SuccessOverlay, type SuccessInfo } from "@/components/ui/SuccessOverlay";
 import { isBooked, RangeCalendar, type Range } from "./RangeCalendar";
 
 const MAX_DAYS = 30;
@@ -171,7 +169,6 @@ function ItemPage({ tool }: { tool: Tool }) {
               </div>
             </Rise>
           </div>
-          <AreaCard tool={tool} ownerName={ownerName} />
           {more.length ? (
             <Rise className="card" delay={140}>
               <div className="card-h">
@@ -231,8 +228,10 @@ function ItemPage({ tool }: { tool: Tool }) {
                     <Repeat2 className="lucide" aria-hidden />
                     Lent {owner.lentCount} time{owner.lentCount === 1 ? "" : "s"}
                     <span style={{ opacity: 0.5 }}>·</span>
-                    <Trees className="lucide" aria-hidden />
-                    {owner.area ? area(owner.area).label : owner.neighbourhood}
+                    <span className="blk" data-tip="Their block, never an address">
+                      <Trees className="lucide" aria-hidden />
+                      {owner.area ? area(owner.area).label : owner.neighbourhood}
+                    </span>
                   </small>
                 </span>
                 <span className="rbtn sm" aria-hidden>
@@ -295,46 +294,6 @@ function Gallery({ tool }: { tool: Tool }) {
           ))}
         </div>
       ) : null}
-    </Rise>
-  );
-}
-
-/** Where the tool lends from: only the lender's block of Palmetto Park, on our own drawing. */
-function AreaCard({ tool, ownerName }: { tool: Tool; ownerName: string }) {
-  const { me } = useSession();
-  const lenderArea = tool.owner?.area ?? null;
-  const myArea = tool.isMine ? null : (me?.area ?? null);
-  const minutes = lenderArea && myArea ? walkMinutes(myArea, lenderArea) : null;
-  return (
-    <Rise className="card mapcard" delay={120}>
-      <div className="card-h">
-        <span className="icirc">
-          <MapIcon className="lucide" aria-hidden />
-        </span>
-        <h2>Around the block</h2>
-        <span className="chip" data-tip="Never an address or exact spot">
-          <ShieldCheck className="lucide" aria-hidden />
-          Block only
-        </span>
-      </div>
-      <AreaMap highlight={lenderArea} you={myArea} />
-      <div className="map-cap">
-        <span className="icirc sm">
-          <Footprints className="lucide" aria-hidden />
-        </span>
-        <span>
-          {lenderArea ? (
-            <>
-              {tool.isMine ? "You lend" : `${ownerName} lends`} from <b>{area(lenderArea).label}</b>
-              {minutes === 0 ? ", your block" : minutes ? `, about ${minutes} min away` : ""}
-            </>
-          ) : (
-            <>
-              {tool.isMine ? "You lend" : `${ownerName} lends`} from <b>{tool.owner?.neighbourhood ?? "Palmetto Park"}</b>
-            </>
-          )}
-        </span>
-      </div>
     </Rise>
   );
 }
@@ -402,6 +361,7 @@ function RequestPanel({ tool, ownerName }: { tool: Tool; ownerName: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [done, setDone] = useState<SuccessInfo | null>(null);
 
   const pick = (day: string) => {
     setError(null);
@@ -429,18 +389,31 @@ function RequestPanel({ tool, ownerName }: { tool: Tool; ownerName: string }) {
   };
 
   const submit = async () => {
+    // aria-disabled instead of disabled while sending: a disabled button drops focus, and the
+    // confirmation hands focus back to this button when it closes.
+    if (busy) return;
     if (!range) {
       setError("Pick the days first.");
       return;
     }
     setBusy(true);
     setError(null);
+    const startDate = range.start;
+    const endDate = range.end ?? range.start;
     try {
-      await request({ toolId: tool._id, startDate: range.start, endDate: range.end ?? range.start, note: note.trim() || undefined });
+      await request({ toolId: tool._id, startDate, endDate, note: note.trim() || undefined });
       setSent(true);
       setRange(null);
       setNote("");
-      toast(`Request sent to ${ownerName}`, { icon: Send });
+      setDone({
+        title: "request sent.",
+        line: `${ownerName} gets a note. You'll hear back here.`,
+        tool: { name: tool.name, photoUrl: tool.photos[0]?.url ?? null, category: tool.category },
+        startDate,
+        endDate,
+        primary: { label: "See my requests", href: "/requests" },
+        secondary: "Keep browsing",
+      });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -486,7 +459,7 @@ function RequestPanel({ tool, ownerName }: { tool: Tool; ownerName: string }) {
           {error}
         </div>
       ) : null}
-      <button type="button" className={cn("btn btn-primary btn-lg btn-block", sent && "done")} style={{ marginTop: 12 }} onClick={submit} disabled={busy}>
+      <button type="button" className={cn("btn btn-primary btn-lg btn-block", sent && "done")} style={{ marginTop: 12 }} onClick={submit} aria-disabled={busy || undefined}>
         {sent ? <Check className="lucide" aria-hidden /> : <HandHelping className="lucide" aria-hidden />}
         {sent ? "Requested" : "Request to borrow"}
       </button>
@@ -497,7 +470,8 @@ function RequestPanel({ tool, ownerName }: { tool: Tool; ownerName: string }) {
       {open.length ? (
         <div className="my-loans">
           {open.map((loan) => (
-            <div key={loan._id} className="inner my-loan">
+            <div key={loan._id} className="inner my-loan-wrap">
+            <div className="my-loan">
               <span className="grow">
                 You · {fmtRange(loan.startDate, loan.endDate)}
               </span>
@@ -520,10 +494,13 @@ function RequestPanel({ tool, ownerName }: { tool: Tool; ownerName: string }) {
                 </button>
               ) : null}
             </div>
+            {loan.handover ? <Pickup handover={loan.handover} ownerName={ownerName} as="borrower" /> : null}
+            </div>
           ))}
         </div>
       ) : null}
       <span className="sr-only">Today is {fmtDay(today)}</span>
+      <SuccessOverlay info={done} onClose={() => setDone(null)} />
     </>
   );
 }
