@@ -54,7 +54,7 @@ The n8n workflows, as exported in `n8n/workflows/`:
 
 ## Flow
 
-1. A visitor opens `/`: the marketing page of the (fictional) brand with the live list of listed tools (name and category only, from `tools.listPublic`) and "Sign in to lend or borrow" buttons that open Clerk.
+1. A visitor opens `/`: the marketing page of the (fictional) brand with the live list of listed tools (name and category only, from `tools.listPublic`: category pills with counts, the six newest names, a tap on a pill shows that category's names) and "Sign in to lend or borrow" buttons that open Clerk.
 2. After sign-in the client calls `users.store` once. Convex creates the member row from the verified Clerk identity (first name, e-mail), always with role `user`. On the first sign-in a three-step welcome explains the board, asks for the member's block (one of six, "never your address") and lets them fix their first name and add a photo (`users.completeOnboarding`). Skipped, it asks again next session.
 3. Browse (`/browse`): every listed tool with today's availability (available, requested, on loan, overdue), filterable by category.
 4. Item page (`/tools/[id]`): photos, owner's first name and avatar, the owner's block as a text chip (never an address), booked date ranges (without names), a range picker to request a loan.
