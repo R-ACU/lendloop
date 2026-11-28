@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- photos come from Convex storage URLs */
-import { BadgeCheck, Pencil, Repeat2, Trash2 } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Pencil, Repeat2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Avatar, type AvatarMember } from "@/components/ui/Avatar";
@@ -21,7 +21,7 @@ export type TileTool = {
   timesLent?: number;
 };
 
-/** Photo-first tool card: status on the photo, lender avatar overlapping its edge. */
+/** Photo-first tool card: status and lender on the photo, a round arrow that turns on hover. */
 export function ToolTile({
   tool,
   delay = 0,
@@ -44,7 +44,7 @@ export function ToolTile({
   const owner = tool.owner;
   return (
     <article ref={ref} className={cn("tile", selected && "selected")}>
-      <Link href={`/tools/${tool._id}`} style={{ display: "block", borderRadius: 22 }}>
+      <Link href={`/tools/${tool._id}`} style={{ display: "block", borderRadius: 24 }}>
         <div className="photo">
           <div className="clip">
             {tool.photoUrl ? (
@@ -59,28 +59,29 @@ export function ToolTile({
           {showLender && owner ? (
             <span className="lender">
               <Avatar member={owner} alt="" />
+              <span className="nmx">{tool.isMine ? "You" : owner.firstName}</span>
+              {owner.trustedLender ? <BadgeCheck className="lucide" aria-label="Trusted Lender" /> : null}
             </span>
           ) : null}
         </div>
         <div className="body">
-          {showLender && owner ? (
-            <div className="byline">
-              {tool.isMine ? "You" : owner.firstName}
-              {owner.trustedLender ? <BadgeCheck className="lucide" aria-label="Trusted Lender" /> : null}
-            </div>
-          ) : null}
-          <div className="nm">{tool.name}</div>
-          {showCount ? (
-            <div className="stat-l">
-              <Repeat2 className="lucide" aria-hidden />
-              Lent {tool.timesLent ?? 0} time{tool.timesLent === 1 ? "" : "s"}
-            </div>
-          ) : (
-            <div className="ct">
-              <c.Icon className="lucide" aria-hidden />
-              {c.label}
-            </div>
-          )}
+          <div className="t">
+            <div className="nm">{tool.name}</div>
+            {showCount ? (
+              <div className="stat-l">
+                <Repeat2 className="lucide" aria-hidden />
+                Lent {tool.timesLent ?? 0} time{tool.timesLent === 1 ? "" : "s"}
+              </div>
+            ) : (
+              <div className="ct">
+                <c.Icon className="lucide" aria-hidden />
+                {c.label}
+              </div>
+            )}
+          </div>
+          <span className={cn("go", tool.availability.state !== "available" && "dis")} aria-hidden>
+            <ArrowUpRight className="lucide" />
+          </span>
         </div>
       </Link>
       {onEdit || onDelete ? (

@@ -1,13 +1,12 @@
-import { Repeat2 } from "lucide-react";
 import Link from "next/link";
+import { Wordmark } from "@/components/brand/Wordmark";
 
+/** Forest pill with the lime ring mark and the wordmark. */
 export function Logo({ href = "/" }: { href?: string }) {
   return (
     <Link href={href} className="logo" aria-label="LendLoop home">
-      <span className="logo-mark">
-        <Repeat2 className="lucide" aria-hidden />
-      </span>
-      <span className="logo-text">LendLoop</span>
+      <Wordmark mark className="logo-mark" />
+      <Wordmark className="logo-text" />
     </Link>
   );
 }

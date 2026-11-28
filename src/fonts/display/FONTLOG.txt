@@ -1,0 +1,85 @@
+FONTLOG for LendLoop Display
+============================
+
+This file provides detailed information on the LendLoop Display font
+software. This information should be distributed along with the font
+software and any derivative works.
+
+Basic font information
+----------------------
+LendLoop Display is the display typeface of LendLoop (a fictional
+neighbourhood tool-lending brand). It is a modified version of
+Bagel Fat One by The Bagel Fat Project Authors (designer Kyung-won Kim,
+JAMO), released under the SIL Open Font License 1.1. Bagel Fat One has
+no Reserved Font Name; the family was renamed anyway so the derivative
+can never be confused with the original.
+
+Derived from Bagel Fat One by The Bagel Fat Project Authors;
+modified for LendLoop.
+
+Files
+-----
+LendLoopDisplay-Regular.ttf    installable TrueType, Latin subset
+LendLoopDisplay-Regular.woff2  same font for the web
+OFL.txt                        licence (original copyright + modifications line)
+wordmark-lendloop.svg          "lendloop" outlined from this font (o_o ligature)
+icon-rings.svg                 the two linked rings on their own
+specimen.html / specimen.png   specimen (screenshot from headless Chromium)
+
+Usage notes
+-----------
+- "oo" becomes the linked rings through the standard ligature feature
+  (liga, on by default). Turn it off with font-variant-ligatures: none.
+- Browsers switch optional ligatures off as soon as letter-spacing is not
+  0. When tracking headlines, add font-feature-settings: "liga" 1.
+- Below roughly 24 px the ring crossing gaps close up; use the ligature
+  for headlines, not body copy.
+- ss01 turns "*" into the loop sticker. The sticker is also on U+E000,
+  the ring mark on U+E001 (private use area).
+
+ChangeLog
+---------
+2026-11-28 (LendLoop) Version 1.100
+- Renamed: family "LendLoop Display", style "Regular", PostScript name
+  "LendLoopDisplay-Regular", unique ID "1.100;LLOP;LendLoopDisplay-Regular",
+  version string "Version 1.100", head.fontRevision 1.1, vendor ID LLOP.
+  Manufacturer, designer and description (name ID 10) updated; original
+  copyright kept in name ID 0 plus a modifications line. Licence entries
+  (name IDs 13, 14) unchanged.
+- New glyph o_o: two interlocking rings, the left one passes over the right
+  one at the top crossing and under it at the bottom, with 30-unit gaps where
+  they cross. Same x-height and overshoot as "o" (-5 to 531), Bagel's
+  contrast (side walls 130, top/bottom 178 units) and an oval counter in
+  the spirit of Bagel's slit counters, so the rings carry the same colour
+  as the surrounding letters. Advance 988 (two "o" = 1116).
+  Added to the existing liga lookup (o o -> o_o); GDEF class ligature.
+- Kerning: o_o kerns like "o" on both sides (copied into every pair-
+  positioning subtable, pair and class based).
+- New glyph loopbadge: 12-lobe sticker with the linked rings knocked out.
+  New feature ss01 (asterisk -> loopbadge), also mapped to U+E000.
+  o_o is additionally mapped to U+E001 for use as an icon.
+- Subset to Latin: Basic Latin, Latin-1, Latin Extended-A, common
+  punctuation, currency (incl. euro), arrows, private-use brand glyphs.
+  The Hangul glyphs of the original are not included.
+- Unchanged on purpose:
+  * "o" stays Bagel's own "o". A ring-style default "o" was considered and
+    dropped: Bagel's flat slit counters (a, b, d, e, g, o, p, q) are the
+    family's signature, a single round ring broke that rhythm.
+  * The small notches in "e", "n", "d" are not defects: they are ink
+    traps at stroke junctions that the whole family shares (b, h, m, n,
+    p, q, r, u, k, d). Removing them in three letters only would make
+    those letters look heavier than the rest, so they were left as drawn.
+  * Hinting (ttfautohint) of the original glyphs is kept; the new glyphs
+    are unhinted.
+- Build scripts (fontTools, skia-pathops, HarfBuzz) are kept outside the
+  font folder in D:\dev-cache\tmp\lendloop-font (build.py, rings.py,
+  export_svg.py, verify.py).
+
+2022 Bagel Fat One 1.000 (The Bagel Fat Project Authors)
+- Original release, see https://github.com/JAMO-TYPEFACE/BagelFat
+
+Acknowledgements
+----------------
+N: Kyung-won Kim / JAMO
+W: https://jamo.works
+D: Original design of Bagel Fat One

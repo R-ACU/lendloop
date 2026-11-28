@@ -1,20 +1,21 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element -- static background photo from /public */
 import { ClerkFailed, ClerkLoaded, ClerkLoading, SignIn } from "@clerk/nextjs";
 import { ArrowLeft, HeartHandshake, ShieldCheck, Trees, TriangleAlert } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { Logo } from "@/components/shell/Logo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import handoff from "@/images/handoff.webp";
 import { useEnter } from "@/lib/motion";
 
-/** Sign-in on a workshop photo with a frosted glass panel. Clerk renders the form itself. */
+/** Sign-in on a driveway photo with a frosted cream panel. Clerk renders the form itself. */
 export function SignInPanel() {
   const panel = useEnter<HTMLDivElement>("rise", 60, true);
   return (
     <div className="signin">
       <div className="signin-bg" aria-hidden>
-        <img src="/images/workshop.jpg" alt="" />
+        <Image src={handoff} alt="" fill preload sizes="100vw" quality={70} style={{ objectFit: "cover" }} />
         <div className="signin-shade" />
       </div>
       <Link href="/" className="back signin-back">
@@ -36,7 +37,7 @@ export function SignInPanel() {
           </span>
           <span className="chip">
             <Trees className="lucide" aria-hidden />
-            Linden Quarter
+            Palmetto Park
           </span>
           <span className="chip">
             <ShieldCheck className="lucide" aria-hidden />
@@ -62,12 +63,6 @@ export function SignInPanel() {
           </ClerkLoaded>
         </div>
       </div>
-      <span className="signin-credit">
-        Photo: J.M.Schaefer,{" "}
-        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
-          CC BY 4.0
-        </a>
-      </span>
     </div>
   );
 }

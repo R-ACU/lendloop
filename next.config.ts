@@ -11,6 +11,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Landing and sign-in photos: AVIF first, WebP as fallback, sized per viewport by next/image.
+  images: { formats: ["image/avif", "image/webp"], qualities: [55, 65, 70, 75], deviceSizes: [640, 750, 828, 1080, 1280, 1440, 1920, 2560] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

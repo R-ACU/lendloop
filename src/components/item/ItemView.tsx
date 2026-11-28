@@ -25,6 +25,8 @@ import {
   Trees,
   TriangleAlert,
   BadgeCheck,
+  Footprints,
+  Map as MapIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -38,11 +40,14 @@ import { Rise } from "@/components/ui/Rise";
 import { useToast } from "@/components/ui/Toast";
 import { category, condition } from "@/lib/categories";
 import { cn } from "@/lib/cn";
-import { addDays, fmtDay, fmtRange, MONTHS_LONG, rangeDays, todayIso } from "@/lib/dates";
+import { addDays, ago, fmtDay, fmtRange, MONTHS_LONG, rangeDays, todayIso } from "@/lib/dates";
+import { describeActivity } from "@/lib/activity";
+import { area, walkMinutes } from "@/lib/areas";
 import { errorMessage } from "@/lib/errors";
 import { EntranceContext, useDelayed, useFirstVisit } from "@/lib/motion";
 import { useCancelRequest } from "@/lib/mutations";
-import { useAppQuery } from "@/lib/session";
+import { useAppQuery, useSession } from "@/lib/session";
+import { AreaMap } from "./AreaMap";
 import { isBooked, RangeCalendar, type Range } from "./RangeCalendar";
 
 const MAX_DAYS = 30;
@@ -166,6 +171,7 @@ function ItemPage({ tool }: { tool: Tool }) {
               </div>
             </Rise>
           </div>
+          <AreaCard tool={tool} ownerName={ownerName} />
           {more.length ? (
             <Rise className="card" delay={140}>
               <div className="card-h">
@@ -226,7 +232,7 @@ function ItemPage({ tool }: { tool: Tool }) {
                     Lent {owner.lentCount} time{owner.lentCount === 1 ? "" : "s"}
                     <span style={{ opacity: 0.5 }}>·</span>
                     <Trees className="lucide" aria-hidden />
-                    {owner.neighbourhood}
+                    {owner.area ? area(owner.area).label : owner.neighbourhood}
                   </small>
                 </span>
                 <span className="rbtn sm" aria-hidden>
@@ -293,7 +299,54 @@ function Gallery({ tool }: { tool: Tool }) {
   );
 }
 
+/** Where the tool lends from: only the lender's block of Palmetto Park, on our own drawing. */
+function AreaCard({ tool, ownerName }: { tool: Tool; ownerName: string }) {
+  const { me } = useSession();
+  const lenderArea = tool.owner?.area ?? null;
+  const myArea = tool.isMine ? null : (me?.area ?? null);
+  const minutes = lenderArea && myArea ? walkMinutes(myArea, lenderArea) : null;
+  return (
+    <Rise className="card mapcard" delay={120}>
+      <div className="card-h">
+        <span className="icirc">
+          <MapIcon className="lucide" aria-hidden />
+        </span>
+        <h2>Around the block</h2>
+        <span className="chip" data-tip="Never an address or exact spot">
+          <ShieldCheck className="lucide" aria-hidden />
+          Block only
+        </span>
+      </div>
+      <AreaMap highlight={lenderArea} you={myArea} />
+      <div className="map-cap">
+        <span className="icirc sm">
+          <Footprints className="lucide" aria-hidden />
+        </span>
+        <span>
+          {lenderArea ? (
+            <>
+              {tool.isMine ? "You lend" : `${ownerName} lends`} from <b>{area(lenderArea).label}</b>
+              {minutes === 0 ? ", your block" : minutes ? `, about ${minutes} min away` : ""}
+            </>
+          ) : (
+            <>
+              {tool.isMine ? "You lend" : `${ownerName} lends`} from <b>{tool.owner?.neighbourhood ?? "Palmetto Park"}</b>
+            </>
+          )}
+        </span>
+      </div>
+    </Rise>
+  );
+}
+
 function OwnToolPanel({ toolId }: { toolId: Id<"tools"> }) {
+  const listings = useAppQuery(api.loans.myListings);
+  const mine = listings?.find((t) => t._id === toolId);
+  const [now] = useState(() => Date.now());
+  const events = (mine?.loans ?? [])
+    .flatMap((loan) => loan.activity.map((a) => ({ loan, a })))
+    .sort((x, y) => y.a.at - x.a.at)
+    .slice(0, 4);
   return (
     <>
       <div className="card-h">
@@ -312,6 +365,29 @@ function OwnToolPanel({ toolId }: { toolId: Id<"tools"> }) {
           Requests
         </Link>
       </div>
+      {events.length ? (
+        <div className="own-acts">
+          <span className="lbl">Automation</span>
+          {events.map(({ loan, a }, i) => {
+            const d = describeActivity(a, now);
+            return (
+              <div key={`${loan._id}:${i}`} className={cn("own-act", d.tone)} data-tip={d.when}>
+                <span className="ei">
+                  <d.Icon className="lucide" aria-hidden />
+                </span>
+                <span className="t">
+                  <b>{d.label}</b>
+                  <small>
+                    <Avatar member={loan.borrower} size="xs" alt="" />
+                    {loan.borrower?.firstName ?? "Neighbour"} · {fmtRange(loan.startDate, loan.endDate)}
+                  </small>
+                </span>
+                <time>{ago(a.at, now)}</time>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </>
   );
 }

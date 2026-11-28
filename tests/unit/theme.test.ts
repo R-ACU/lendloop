@@ -1,6 +1,7 @@
 /**
- * Colour tokens in src/app/globals.css: complete, six-digit hex, WCAG AA in light, dark, the dark
- * hero island and every member page accent, cool accents only, and no gradients, glow or grain.
+ * Colour tokens in src/app/globals.css: complete, six-digit hex, WCAG AA in light, dark, the forest
+ * island and every member page accent, the accent stays green (lime is a fill, never text on
+ * cream), and no gradients, glow or grain.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -49,6 +50,7 @@ function hue(hex: string): number {
 const HEX = /^#[0-9a-f]{6}$/;
 const COLOUR_TOKENS = [
   "bg", "card", "inner", "hover", "text", "muted", "faint", "acc", "acc-hover", "on-acc", "acc-soft", "acc-ink",
+  "lime", "lime-hover", "on-lime", "lime-muted", "sage", "sky",
   "blue-soft", "blue-ink", "red", "red-soft", "red-ink", "ind", "on-ind", "menu", "tip", "switch-knob",
   "island", "island-inner", "island-hover", "pp-teal", "pp-blue", "pp-indigo", "pp-green", "pp-violet", "glass",
 ];
@@ -74,6 +76,14 @@ const TEXT_PAIRS: [string, string, number, string][] = [
   ["on-ind", "ind", 4.5, "selected nav item"],
   ["#ffffff", "tip", 4.5, "tooltip and toast"],
   ["acc", "card", 3, "icons, focus ring, switch"],
+  ["on-lime", "lime", 4.5, "lime pill, call to action"],
+  ["on-lime", "lime-hover", 4.5, "lime pill, hover"],
+  ["lime-muted", "lime", 4.5, "secondary text on a lime card"],
+  ["text", "sage", 4.5, "text on a sage card"],
+  ["muted", "sage", 4.5, "secondary text on a sage card"],
+  ["acc-ink", "sage", 4.5, "headings on a sage card"],
+  ["acc-ink", "bg", 4.5, "display headings on the page"],
+  ["text", "sky", 4.5, "text on a sky card"],
   ["red", "card", 3, "overdue bar and dots"],
   ...["pp-teal", "pp-blue", "pp-indigo", "pp-green", "pp-violet"].map((bg): [string, string, number, string] => ["#121514", bg, 4.5, "avatar initial"]),
 ];
@@ -111,13 +121,13 @@ for (const [mode, palette] of [
       expect(contrast(resolve(palette, fg), resolve(palette, bg))).toBeGreaterThanOrEqual(min);
     });
 
-    it("keeps the accent cool and calm: teal, green or blue, never yellow, orange or red", () => {
+    it("keeps the accent a calm green or blue, never yellow, orange or red", () => {
       const h = hue(palette.acc);
       expect(h).toBeGreaterThanOrEqual(120);
       expect(h).toBeLessThanOrEqual(265);
     });
 
-    it("is not blue-tinted in dark mode: surfaces stay neutral anthracite", () => {
+    it("is not blue-tinted in dark mode: surfaces stay deep forest or near-black", () => {
       if (mode !== "dark") return;
       for (const token of ["bg", "card", "inner", "hover"]) {
         const [r, , b] = [1, 3, 5].map((i) => parseInt(palette[token].slice(i, i + 2), 16));
@@ -127,7 +137,7 @@ for (const [mode, palette] of [
   });
 }
 
-describe("hero island (dark card in both modes)", () => {
+describe("forest island (dark card in both modes)", () => {
   for (const [mode, base] of [
     ["light", light],
     ["dark", { ...light, ...dark }],
@@ -141,6 +151,8 @@ describe("hero island (dark card in both modes)", () => {
       ["muted", "hover"],
       ["red-ink", "red-soft"],
       ["acc-ink", "acc-soft"],
+      ["on-acc", "acc"],
+      ["acc", "card"],
     ])(`${mode}: %s on %s reaches 4.5:1`, (fg, bg) => {
       expect(contrast(resolve(palette, fg), resolve(palette, bg))).toBeGreaterThanOrEqual(4.5);
     });

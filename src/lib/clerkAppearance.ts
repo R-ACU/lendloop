@@ -4,8 +4,8 @@
  */
 export const clerkAppearance = {
   variables: {
-    colorPrimary: "var(--acc)",
-    colorPrimaryForeground: "var(--on-acc)",
+    colorPrimary: "var(--lime)",
+    colorPrimaryForeground: "var(--on-lime)",
     colorForeground: "var(--text)",
     colorMutedForeground: "var(--muted)",
     colorMuted: "var(--inner)",
@@ -18,7 +18,7 @@ export const clerkAppearance = {
     colorRing: "var(--acc)",
     colorModalBackdrop: "var(--overlay)",
     fontFamily: "var(--font-allo), ui-sans-serif, system-ui, sans-serif",
-    borderRadius: "18px",
+    borderRadius: "20px",
     fontSize: "15px",
   },
   elements: {
@@ -27,7 +27,7 @@ export const clerkAppearance = {
     card: { boxShadow: "none", border: "0", background: "transparent", padding: "0" },
     header: { display: "none" },
     footer: { background: "transparent" },
-    formButtonPrimary: { borderRadius: "999px", height: "50px", fontSize: "16px", fontWeight: 500, boxShadow: "none" },
+    formButtonPrimary: { borderRadius: "999px", height: "52px", fontSize: "16px", fontWeight: 600, boxShadow: "none" },
     socialButtonsBlockButton: { borderRadius: "999px", height: "46px", background: "var(--card)" },
     formFieldInput: { height: "48px", borderRadius: "16px", border: "0", boxShadow: "none" },
   },

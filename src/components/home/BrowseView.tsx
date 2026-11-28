@@ -15,8 +15,10 @@ import {
   Search,
   SlidersHorizontal,
   Trees,
+  Wind,
   X,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FunctionReturnType } from "convex/server";
@@ -24,6 +26,7 @@ import { useMemo, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { ToolTile } from "@/components/tools/ToolTile";
+import lawn from "@/images/lawn.webp";
 import { Avatar } from "@/components/ui/Avatar";
 import { CountUp } from "@/components/ui/CountUp";
 import { Dropdown } from "@/components/ui/Dropdown";
@@ -65,7 +68,7 @@ function Browse() {
         <div className="grow">
           <div className="eyebrow">
             <Trees className="lucide" aria-hidden />
-            {me?.neighbourhood ?? "Linden Quarter"}
+            {me?.neighbourhood ?? "Palmetto Park"}
           </div>
           <h1>Hi, {me?.firstName ?? "neighbour"}</h1>
         </div>
@@ -82,6 +85,7 @@ function Browse() {
         <AroundYou />
         <RequestsCard />
       </div>
+      <StormStrip tools={tools} />
       <Feed tools={tools} />
     </>
   );
@@ -154,7 +158,7 @@ function LoansHero() {
         </Link>
       </div>
       <div className="stats3">
-        <button type="button" className="inner stat" onClick={() => router.push("/listings")} style={{ border: 0, textAlign: "left", color: "inherit" }}>
+        <button type="button" className="inner stat lime" onClick={() => router.push("/listings")} style={{ border: 0, textAlign: "left", color: "inherit" }}>
           <span className="lab">
             <ArrowUpRight className="lucide" aria-hidden />
             Lent out
@@ -382,6 +386,40 @@ function RequestsCard() {
 /* ------------------------------------------------------------------ feed */
 
 type ToolList = FunctionReturnType<typeof api.tools.list> | undefined;
+
+/* ------------------------------------------------------------------ storm prep strip */
+
+const KIT: Category[] = ["ladders_access", "power_tools", "cleaning", "moving_transport"];
+
+/** Seasonal strip over the lawn: neighbours' storm-prep tools that are free today. */
+function StormStrip({ tools }: { tools: ToolList }) {
+  const kit = (tools ?? []).filter((t) => !t.isMine && t.availability.state === "available" && KIT.includes(t.category));
+  if (!kit.length) return null;
+  const ladders = kit.filter((t) => t.category === "ladders_access").length;
+  const drills = kit.filter((t) => t.category === "power_tools").length;
+  const parts = [ladders ? `${ladders} ladder${ladders === 1 ? "" : "s"}` : null, drills ? `${drills} drill${drills === 1 ? "" : "s"}` : null].filter(Boolean);
+  return (
+    <Rise className="storm-strip" delay={140}>
+      <Image src={lawn} alt="" fill sizes="(max-width: 720px) 100vw, 1300px" quality={65} style={{ objectFit: "cover" }} />
+      <div className="bub">
+        <span className="ic">
+          <Wind className="lucide" aria-hidden />
+        </span>
+        <span className="t">
+          <b>storm prep kit</b>
+          <span>{parts.length ? `${parts.join(" and ")} free near you` : `${kit.length} storm tools free near you`}</span>
+        </span>
+      </div>
+      <div className="thumbs">
+        {kit.slice(0, 4).map((t) => (
+          <Link key={t._id} href={`/tools/${t._id}`} data-tip={t.name} aria-label={t.name}>
+            <Thumb url={t.photoUrl} name={t.name} cat={t.category} size="lg" />
+          </Link>
+        ))}
+      </div>
+    </Rise>
+  );
+}
 
 function Feed({ tools }: { tools: ToolList }) {
   const [cat, setCat] = useState<Category | "all">("all");

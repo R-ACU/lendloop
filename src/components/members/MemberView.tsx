@@ -15,6 +15,7 @@ import {
   History,
   Image as ImageIcon,
   LoaderCircle,
+  Map as MapIcon,
   Package,
   Palette,
   Pencil,
@@ -31,11 +32,13 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { ToolTile } from "@/components/tools/ToolTile";
 import { Avatar } from "@/components/ui/Avatar";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { CountUp } from "@/components/ui/CountUp";
 import { Rise } from "@/components/ui/Rise";
 import { Thumb } from "@/components/ui/Thumb";
 import { useToast } from "@/components/ui/Toast";
 import { ACCENTS, accentClass, type Accent } from "@/lib/accents";
+import { AREA_META, area, type Area } from "@/lib/areas";
 import { cn } from "@/lib/cn";
 import { fmtDay, yearOf } from "@/lib/dates";
 import { errorMessage } from "@/lib/errors";
@@ -200,7 +203,7 @@ function MemberPage({ profile, onEdit }: { profile: Profile; onEdit: () => void 
             <div className="meta">
               <span className="chip">
                 <Trees className="lucide" aria-hidden />
-                {profile.neighbourhood}
+                {profile.area ? `${area(profile.area).label}, ${profile.neighbourhood}` : profile.neighbourhood}
               </span>
               <span className="chip">
                 <CalendarHeart className="lucide" aria-hidden />
@@ -275,6 +278,7 @@ function EditPage({ profile, onDone }: { profile: Profile; onDone: () => void })
   const setCover = useMutation(api.users.setCover);
   const [bio, setBio] = useState(profile.bio ?? "");
   const [accent, setAccent] = useState<Accent>(profile.accent);
+  const [block, setBlock] = useState<Area | null>(profile.area);
   const [busy, setBusy] = useState<null | "save" | "avatar" | "cover">(null);
   const [error, setError] = useState<string | null>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
@@ -303,7 +307,7 @@ function EditPage({ profile, onDone }: { profile: Profile; onDone: () => void })
     setBusy("save");
     setError(null);
     try {
-      await updateProfile({ bio: bio.trim() || null, accent });
+      await updateProfile({ bio: bio.trim() || null, accent, area: block });
       toast("Profile saved");
       onDone();
     } catch (e) {
@@ -444,6 +448,19 @@ function EditPage({ profile, onDone }: { profile: Profile; onDone: () => void })
               </div>
             </div>
             <div>
+              <span className="lbl">Your block</span>
+              <Dropdown
+                variant="field"
+                align="left"
+                label="Your block"
+                placeholder="Pick your block"
+                leading={<MapIcon className="lucide" aria-hidden />}
+                options={AREA_META.map((a) => ({ value: a.key, label: a.label }))}
+                value={block}
+                onChange={setBlock}
+              />
+            </div>
+            <div>
               <span className="lbl">Shown to neighbours</span>
               <div className="incl">
                 <span className="chip">
@@ -457,6 +474,10 @@ function EditPage({ profile, onDone }: { profile: Profile; onDone: () => void })
                 <span className="chip">
                   <Trees className="lucide" aria-hidden />
                   Neighbourhood
+                </span>
+                <span className="chip">
+                  <MapIcon className="lucide" aria-hidden />
+                  Block, never the address
                 </span>
               </div>
             </div>
