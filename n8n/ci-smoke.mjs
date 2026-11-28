@@ -44,6 +44,7 @@ const event = {
   type: "loan.requested",
   loanId: "ci-smoke-loan",
   recipient: { firstName: "Casey", email: "casey@lendloop.example" },
+  counterpart: { firstName: "Robin" },
   tool: { name: "Ladder" },
   dates: { start: "2030-01-01", end: "2030-01-02" },
 };

@@ -118,6 +118,7 @@ const event = {
   type: "loan.approved",
   loanId: "loan123",
   recipient: { firstName: "Maya", email: "maya@lendloop.example" },
+  counterpart: { firstName: "Sam" },
   tool: { name: "Cordless drill" },
   dates: { start: "2026-11-28", end: "2026-11-30" },
   extra: "dropped",
@@ -142,6 +143,7 @@ describe("Verify signature node", () => {
       type: event.type,
       loanId: event.loanId,
       recipient: event.recipient,
+      counterpart: event.counterpart,
       tool: event.tool,
       dates: event.dates,
     });
@@ -167,6 +169,12 @@ describe("Verify signature node", () => {
     expect(verify(JSON.stringify({ ...event, handover: { spot: "" } }))).toMatchObject({ status: 400, reason: "invalid_payload" });
   });
 
+  test("passes on only the other person's first name", () => {
+    const out = verify(JSON.stringify({ ...event, counterpart: { firstName: "Sam", email: "sam@lendloop.example", avatar: "x.png" } }));
+    expect(out.event.counterpart).toEqual({ firstName: "Sam" });
+    expect(JSON.stringify(out)).not.toContain("sam@");
+  });
+
   test("a rejection carries no payload data", () => {
     const out = verify(body, { header: "v1=" + "0".repeat(64) });
     expect(Object.keys(out).sort()).toEqual(["ok", "reason", "status"]);
@@ -176,6 +184,8 @@ describe("Verify signature node", () => {
     expect(verify("not json")).toMatchObject({ ok: false, status: 400, reason: "invalid_json" });
     expect(verify(JSON.stringify({ ...event, type: "loan.exploded" }))).toMatchObject({ status: 400, reason: "invalid_payload" });
     expect(verify(JSON.stringify({ ...event, recipient: { firstName: "Maya" } }))).toMatchObject({ status: 400 });
+    expect(verify(JSON.stringify({ ...event, counterpart: undefined }))).toMatchObject({ status: 400, reason: "invalid_payload" });
+    expect(verify(JSON.stringify({ ...event, counterpart: { firstName: "" } }))).toMatchObject({ status: 400, reason: "invalid_payload" });
   });
 
   test("the HMAC covers the exact raw bytes (whitespace and unicode included)", () => {

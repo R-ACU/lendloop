@@ -5,6 +5,8 @@
  *   node n8n/n8n.mjs start        start n8n on 127.0.0.1:5700, data in .n8n/ (gitignored)
  *   node n8n/n8n.mjs setup        import both signing secrets as n8n credentials and the three
  *                                 workflows, then publish (activate) them. Run while n8n is stopped.
+ *                                 With LENDLOOP_SMTP_HOST set it also imports an SMTP credential;
+ *                                 without it the optional "Send e-mail (SMTP)" nodes are left out.
  *   node n8n/n8n.mjs convex-env   point the local Convex deployment at the n8n webhook
  *                                 (N8N_REQUEST_WEBHOOK_URL)
  *   node n8n/n8n.mjs run-overdue  run "LendLoop: Overdue reminders" once now (n8n CLI, works while
@@ -51,6 +53,9 @@ const DATA_DIR = join(ROOT, "data");
 const CONVEX_SITE_URL = (process.env.LENDLOOP_CONVEX_SITE_URL ?? process.env.NEXT_PUBLIC_CONVEX_SITE_URL ?? "").replace(/\/$/, "");
 const WEBHOOK_URL = `${N8N_URL}/webhook/${WEBHOOK_PATH}`;
 
+/** Never passed to the n8n process: they only go into n8n's encrypted credential store. */
+const SECRET_VARS = ["LENDLOOP_OUTBOUND_SECRET", "LENDLOOP_INBOUND_SECRET", "LENDLOOP_SMTP_HOST", "LENDLOOP_SMTP_PORT", "LENDLOOP_SMTP_SECURE", "LENDLOOP_SMTP_USER", "LENDLOOP_SMTP_PASSWORD"];
+
 /** System variables a Node child process needs on Windows, Linux and macOS. */
 const SYSTEM_VARS = ["PATH", "PATHEXT", "SystemRoot", "windir", "ComSpec", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles", "LANG", "TZ", "NODE_EXTRA_CA_CERTS", "npm_config_cache"];
 
@@ -62,8 +67,7 @@ const SYSTEM_VARS = ["PATH", "PATHEXT", "SystemRoot", "windir", "ComSpec", "TEMP
 function n8nEnv(extra = {}) {
   if (IN_DOCKER) {
     const env = { ...process.env, ...extra };
-    delete env.LENDLOOP_OUTBOUND_SECRET;
-    delete env.LENDLOOP_INBOUND_SECRET;
+    for (const name of SECRET_VARS) delete env[name];
     return env;
   }
   const env = {};
@@ -86,8 +90,17 @@ function n8nEnv(extra = {}) {
     // The workflows read only LENDLOOP_CONVEX_SITE_URL from $env; nothing secret is in this env.
     N8N_BLOCK_ENV_ACCESS_IN_NODE: "false",
     LENDLOOP_CONVEX_SITE_URL: CONVEX_SITE_URL,
-    // Read/Write File nodes may only touch data/ (mock notifications and error log).
+    // Read/Write File nodes may only touch data/ (mock notifications, rendered mails, error log).
     N8N_RESTRICT_FILE_ACCESS_TO: DATA_DIR,
+    // E-mails: links into the app, images and font for the files in data/mail-outbox/ (relative,
+    // so they open from disk). LENDLOOP_MAIL_MODE=smtp sends real mail through an n8n SMTP
+    // credential (docs/N8N.md); default is the mock.
+    LENDLOOP_APP_URL: process.env.LENDLOOP_APP_URL ?? "http://127.0.0.1:3240",
+    LENDLOOP_EMAIL_ASSET_URL: process.env.LENDLOOP_EMAIL_ASSET_URL ?? "../../emails/img",
+    LENDLOOP_EMAIL_FONT_URL: process.env.LENDLOOP_EMAIL_FONT_URL ?? "../../src/fonts/allo/AlloVariableFriendly-Latin.woff2",
+    // "smtp" only works after a setup with LENDLOOP_SMTP_HOST (otherwise there is no SMTP node).
+    LENDLOOP_MAIL_MODE: process.env.LENDLOOP_MAIL_MODE ?? "mock",
+    LENDLOOP_MAIL_FROM: process.env.LENDLOOP_MAIL_FROM ?? "LendLoop <notifications@lendloop.example>",
     // Execution data contains first names and e-mail addresses: pruned after 3 days.
     EXECUTIONS_DATA_PRUNE: "true",
     EXECUTIONS_DATA_MAX_AGE: "72",
@@ -122,7 +135,25 @@ async function n8nIsUp() {
 
 // ------------------------------------------------------------------------------------ setup
 
+const SMTP_CREDENTIAL_ID = "lendloopSmtp0001";
+
+/** The workflow without its "Send e-mail (SMTP)" node (mock-only setup). */
+function withoutSmtp(workflow) {
+  const smtpNodes = new Set(workflow.nodes.filter((n) => n.type === "n8n-nodes-base.emailSend").map((n) => n.name));
+  const connections = {};
+  for (const [from, value] of Object.entries(workflow.connections)) {
+    if (smtpNodes.has(from)) continue;
+    connections[from] = { ...value, main: value.main.map((branch) => branch.filter((c) => !smtpNodes.has(c.node))) };
+  }
+  return { ...workflow, nodes: workflow.nodes.filter((n) => !smtpNodes.has(n.name)), connections };
+}
+
 async function setup() {
+  if (existsSync(join(ROOT, "emails", "render.mjs"))) {
+    const { TARGETS, buildWorkflow } = await import("./build-templates.mjs");
+    const stale = TARGETS.filter((t) => !buildWorkflow(t).current).map((t) => t.file);
+    if (stale.length) throw new Error(`${stale.join(", ")} out of date with emails/. Run: node n8n/build-templates.mjs`);
+  }
   if (!IN_DOCKER && (await n8nIsUp())) {
     throw new Error(`n8n is running on ${N8N_URL}. Stop it first: setup imports into its database and activation happens on start.`);
   }
@@ -133,6 +164,23 @@ async function setup() {
     { id: "lendloopOutHmac1", name: "LendLoop: Convex -> n8n signing secret", type: "crypto", data: { hmacSecret: need("LENDLOOP_OUTBOUND_SECRET") } },
     { id: "lendloopInHmac01", name: "LendLoop: n8n -> Convex signing secret", type: "crypto", data: { hmacSecret: need("LENDLOOP_INBOUND_SECRET") } },
   ];
+  // Optional real e-mail. Without an SMTP host there is no credential, and n8n refuses to publish
+  // a workflow whose node lacks one, so the SMTP nodes are dropped from the imported copy below.
+  const smtp = Boolean(process.env.LENDLOOP_SMTP_HOST);
+  if (smtp) {
+    credentials.push({
+      id: SMTP_CREDENTIAL_ID,
+      name: "LendLoop: SMTP",
+      type: "smtp",
+      data: {
+        host: process.env.LENDLOOP_SMTP_HOST,
+        port: Number(process.env.LENDLOOP_SMTP_PORT ?? 587),
+        secure: process.env.LENDLOOP_SMTP_SECURE === "true",
+        user: process.env.LENDLOOP_SMTP_USER ?? "",
+        password: process.env.LENDLOOP_SMTP_PASSWORD ?? "",
+      },
+    });
+  }
   try {
     writeFileSync(tmp, JSON.stringify(credentials), { mode: 0o600 });
     await mustN8n(["import:credentials", `--input=${tmp}`], "Importing credentials");
@@ -143,7 +191,19 @@ async function setup() {
 
   // The error handler first, so the other two can reference it by ID.
   for (const key of ["errors", "notify", "overdue"]) {
-    await mustN8n(["import:workflow", `--input=${join(WORKFLOW_DIR, WORKFLOWS[key].file)}`], `Importing ${WORKFLOWS[key].file}`);
+    const file = join(WORKFLOW_DIR, WORKFLOWS[key].file);
+    const workflow = JSON.parse(readFileSync(file, "utf8"));
+    if (smtp || !workflow.nodes.some((n) => n.type === "n8n-nodes-base.emailSend")) {
+      await mustN8n(["import:workflow", `--input=${file}`], `Importing ${WORKFLOWS[key].file}`);
+      continue;
+    }
+    const copy = join(tmpDir, `n8n-mock-${process.pid}-${WORKFLOWS[key].file}`);
+    try {
+      writeFileSync(copy, JSON.stringify(withoutSmtp(workflow)));
+      await mustN8n(["import:workflow", `--input=${copy}`], `Importing ${WORKFLOWS[key].file} (mock e-mail only)`);
+    } finally {
+      rmSync(copy, { force: true });
+    }
   }
   for (const wf of Object.values(WORKFLOWS)) {
     if (wf.publish) await mustN8n(["publish:workflow", `--id=${wf.id}`], `Publishing ${wf.id}`);
@@ -268,8 +328,8 @@ async function demo() {
   }
   if (!loanId) throw new Error("Could not create a loan request (conflicts or rate limit); run the demo again.");
   console.log(`  ${borrower.firstName} requests "${tool.name}" from ${owner.firstName}: loan ${loanId}`);
-  await convexRun("loans:approve", { loanId }, identity(owner));
-  console.log(`  ${owner.firstName} approves it`);
+  await convexRun("loans:approve", { loanId, handover: { spot: "library_steps" } }, identity(owner));
+  console.log(`  ${owner.firstName} approves it, pickup at the library steps`);
 
   const outboxRows = await waitFor(
     async () => {
@@ -290,6 +350,19 @@ async function demo() {
   ok("n8n wrote status 'sent' back, exactly one record per event", events.length === 2, events.map((e) => `${e.idempotencyKey.slice(0, 15)}...=${e.status}`).join(", "));
   const logged = readLog("notifications.log").filter((l) => outboxRows.some((r) => r.eventId === l.eventId));
   ok("Mock notifications in data/notifications.log", logged.length === 2, logged.map((l) => `${l.type} -> ${l.to}`).join(", "));
+  const mailOf = (r) => join(DATA_DIR, "mail-outbox", `${r.eventId}.html`);
+  const html = outboxRows.filter((r) => existsSync(mailOf(r))).map((r) => readFileSync(mailOf(r), "utf8"));
+  // The owner's mail names the borrower, the borrower's mail names the owner.
+  const named = outboxRows.every((r) => {
+    const h = existsSync(mailOf(r)) ? readFileSync(mailOf(r), "utf8") : "";
+    return h.includes(tool.name) && h.includes(r.type === "loan.requested" ? borrower.firstName : owner.firstName);
+  });
+  ok(
+    "Rendered e-mails in data/mail-outbox/, one per event, naming the other person",
+    html.length === 2 && named,
+    outboxRows.map((r) => `${r.type} -> mail-outbox/${r.eventId.slice(0, 8)}....html`).join(", "),
+  );
+  ok("The approval mail names the public pickup spot", html.some((h) => h.includes("Pick up at Library steps")));
 
   const replay = await signedPost(`${CONVEX_SITE_URL}/n8n/notification-status`, { eventId: outboxRows[0].eventId, loanId, status: "sent" }, inbound);
   const after = (await convexData("automationEvents")).filter((e) => notifyKeys.includes(e.idempotencyKey));
@@ -320,7 +393,7 @@ async function demo() {
 
   // 3. Tampered signatures in both directions.
   console.log("\n3. Tampered signatures");
-  const fakeEvent = { eventId: crypto.randomUUID(), type: "loan.approved", loanId, recipient: { firstName: "Mallory", email: "mallory@lendloop.example" }, tool: { name: tool.name }, dates: { start: today(), end: today() } };
+  const fakeEvent = { eventId: crypto.randomUUID(), type: "loan.approved", loanId, recipient: { firstName: "Mallory", email: "mallory@lendloop.example" }, counterpart: { firstName: "Trent" }, tool: { name: tool.name }, dates: { start: today(), end: today() } };
   const errLinesBefore = readLog("n8n-errors.log").length;
   const tamperedHook = await signedPost(WEBHOOK_URL, fakeEvent, outbound, { tamper: (s) => s.replace("Mallory", "Mallorz"), headers: { [EVENT_ID_HEADER]: fakeEvent.eventId } });
   const wrongSecret = await signedPost(WEBHOOK_URL, fakeEvent, "not-the-secret");
@@ -362,7 +435,7 @@ async function demo() {
 const command = process.argv[2];
 const commands = {
   start: async () => {
-    mkdirSync(DATA_DIR, { recursive: true });
+    mkdirSync(join(DATA_DIR, "mail-outbox"), { recursive: true });
     if (!CONVEX_SITE_URL) console.warn("Warning: NEXT_PUBLIC_CONVEX_SITE_URL is not set, the workflows cannot reach Convex.");
     console.log(`n8n ${N8N_VERSION} on ${N8N_URL} (data: ${USER_FOLDER}), Convex: ${CONVEX_SITE_URL}`);
     const { command, args, shell } = n8nCommand(["start"]);

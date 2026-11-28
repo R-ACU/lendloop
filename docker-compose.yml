@@ -28,7 +28,7 @@ services:
   n8n-logs-init:
     image: *n8n-image
     user: root
-    entrypoint: ["node", "-e", "require('fs').chownSync('/home/node/data', 1000, 1000)"]
+    entrypoint: ["node", "-e", "const fs = require('fs'); fs.mkdirSync('/home/node/data/mail-outbox', { recursive: true }); for (const d of ['/home/node/data', '/home/node/data/mail-outbox']) fs.chownSync(d, 1000, 1000)"]
     volumes:
       - n8n_logs:/home/node/data
     restart: "no"
@@ -41,6 +41,12 @@ services:
       N8N_BIN: n8n
       LENDLOOP_OUTBOUND_SECRET: ${LENDLOOP_OUTBOUND_SECRET:?Set LENDLOOP_OUTBOUND_SECRET in .env}
       LENDLOOP_INBOUND_SECRET: ${LENDLOOP_INBOUND_SECRET:?Set LENDLOOP_INBOUND_SECRET in .env}
+      # Optional real e-mail: imported as an n8n SMTP credential, never given to the n8n container.
+      LENDLOOP_SMTP_HOST: ${LENDLOOP_SMTP_HOST:-}
+      LENDLOOP_SMTP_PORT: ${LENDLOOP_SMTP_PORT:-587}
+      LENDLOOP_SMTP_SECURE: ${LENDLOOP_SMTP_SECURE:-false}
+      LENDLOOP_SMTP_USER: ${LENDLOOP_SMTP_USER:-}
+      LENDLOOP_SMTP_PASSWORD: ${LENDLOOP_SMTP_PASSWORD:-}
     volumes:
       - n8n_data:/home/node/.n8n
       - ./n8n:/lendloop/n8n:ro
@@ -65,8 +71,15 @@ services:
       # The workflows read LENDLOOP_CONVEX_SITE_URL via $env; this container holds no secrets.
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       LENDLOOP_CONVEX_SITE_URL: ${LENDLOOP_CONVEX_SITE_URL:-http://host.docker.internal:3251}
-      # Mock notifications and the error log: data/notifications.log, data/n8n-errors.log.
+      # Mock notifications, rendered mails and the error log: data/notifications.log,
+      # data/mail-outbox/*.html, data/n8n-errors.log.
       N8N_RESTRICT_FILE_ACCESS_TO: /home/node/data
+      # E-mails: app links and hosted images (the mail files reference them); mock unless
+      # LENDLOOP_MAIL_MODE=smtp and an SMTP credential exists (docs/N8N.md).
+      LENDLOOP_APP_URL: ${LENDLOOP_APP_URL:-http://localhost:3240}
+      LENDLOOP_EMAIL_ASSET_URL: ${LENDLOOP_EMAIL_ASSET_URL:-}
+      LENDLOOP_MAIL_MODE: ${LENDLOOP_MAIL_MODE:-mock}
+      LENDLOOP_MAIL_FROM: ${LENDLOOP_MAIL_FROM:-LendLoop <notifications@lendloop.example>}
       EXECUTIONS_DATA_PRUNE: "true"
       EXECUTIONS_DATA_MAX_AGE: "72"
     extra_hosts:
