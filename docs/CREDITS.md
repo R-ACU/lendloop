@@ -22,6 +22,7 @@ The repo holds resized WebP copies of the originals. Which original each file co
 | `src/images/shutters.webp`, `fence.webp`, `drill-sky.webp` | `lifestyle/shutters-ladder.jpg`, `fence-handoff.jpg`, `hand-holding-drill-sky.jpg` (landing) |
 | `src/images/<item>.webp` | `items/<item>.jpg`, 800 x 800 (landing category tiles and hurricane kit; marketing images, not listings) |
 | `src/images/p-<name>.webp` | `people/<name>.jpg`, 240 x 240 (landing testimonials and lender chips) |
+| `emails/img/hero-*.jpg`, `life-*.jpg`, `tile-*.jpg` | `lifestyle/hand-holding-drill-sky.jpg`, `tall-palms-sky.jpg`, `textures/sky-clouds.jpg` (mail headers, split into sky band and card top); `lifestyle/<name>.jpg`, 800 x 524 (closing photo); `items/<item>.jpg`, 288 x 288 (category tiles). JPEG for e-mail clients |
 
 ### Prompts
 
