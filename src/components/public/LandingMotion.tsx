@@ -5,27 +5,31 @@ import { motionReduced } from "@/lib/motion";
 
 function format(value: number, fmt: string | undefined): string {
   if (fmt === "money") return `$${value.toFixed(1)}M`;
-  if (fmt === "dec") return value.toFixed(1);
   return Math.round(value).toLocaleString("en-US");
 }
 
+const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
 /**
- * Scroll motion of the landing page, cheap enough for weak laptops:
- * - blocks below the fold (`.rv`, `.pop`) wait hidden and rise in once when they scroll into
- *   view (IntersectionObserver, transform and opacity only). Everything already on screen at
- *   hydration stays as it is, so text is never hidden on load and works without JavaScript.
- * - numbers with `data-count` count up once on the same trigger; the server HTML holds the final value.
- * - the hero photo and `[data-par]` photos drift slowly (one rAF per scroll, transform only).
- * Reduced motion switches all of it off.
+ * Scroll motion of the landing page, cheap enough for weak laptops (transform and opacity only,
+ * one rAF per scroll, IntersectionObserver decides what is worth updating):
+ * - blocks below the fold (`.lp-rv`, `.lp-pop`) wait hidden and rise in once when they scroll
+ *   into view. Everything on screen at hydration stays as it is, so text is never hidden on load
+ *   and the page works without JavaScript. Numbers with `data-count` count up on the same trigger.
+ * - hill layers between sections (`.lp-hz`) sink while a band scrolls in and settle in place;
+ *   the footer landscape (`[data-land]`) rises layer by layer towards the end of the page.
+ * - the hero photo and `[data-par]` photos drift slowly.
+ * Layers get `will-change` only while their band is near the screen. Reduced motion: all off,
+ * everything sits in its final place.
  */
 export function LandingMotion() {
   useEffect(() => {
     if (motionReduced()) return;
-    const root = document.querySelector(".landing");
+    const root = document.querySelector<HTMLElement>(".landing");
     if (!root) return;
-    const fold = window.innerHeight;
     const frames: number[] = [];
 
+    // ---------------------------------------------------------------- reveal and count up
     const countUp = (el: HTMLElement) => {
       const end = parseFloat(el.dataset.count ?? "0");
       const fmt = el.dataset.fmt;
@@ -37,52 +41,108 @@ export function LandingMotion() {
       };
       frames.push(requestAnimationFrame(tick));
     };
-
-    const io = new IntersectionObserver(
+    const reveal = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
           if (!e.isIntersecting) continue;
           const el = e.target as HTMLElement;
-          io.unobserve(el);
-          el.classList.remove("rv-wait");
-          el.classList.add("rv-in");
-          if (el.dataset.count) countUp(el);
+          reveal.unobserve(el);
+          el.classList.remove("lp-wait");
+          el.querySelectorAll<HTMLElement>("[data-count]").forEach(countUp);
         }
       },
       { rootMargin: "0px 0px -8% 0px" },
     );
-    for (const el of root.querySelectorAll<HTMLElement>(".rv, .pop, [data-count]")) {
+    const fold = window.innerHeight;
+    for (const el of root.querySelectorAll<HTMLElement>(".lp-rv, .lp-pop")) {
       if (el.getBoundingClientRect().top < fold) continue;
-      if (el.dataset.count) el.textContent = format(0, el.dataset.fmt);
-      else el.classList.add("rv-wait");
-      io.observe(el);
+      el.classList.add("lp-wait");
+      el.querySelectorAll<HTMLElement>("[data-count]").forEach((c) => (c.textContent = format(0, c.dataset.fmt)));
+      reveal.observe(el);
     }
 
-    const hero = root.querySelector<HTMLElement>(".hero-bg");
-    const drifting = [...root.querySelectorAll<HTMLElement>("[data-par]")];
+    // ---------------------------------------------------------------- scroll-linked layers
+    const near = new Set<HTMLElement>();
+    const watch = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const el = e.target as HTMLElement;
+          if (e.isIntersecting) near.add(el);
+          else near.delete(el);
+          el.classList.toggle("is-near", e.isIntersecting);
+        }
+        queue();
+      },
+      { rootMargin: "120px 0px" },
+    );
+    const hero = root.querySelector<HTMLElement>(".lp-hero-bg");
+    const land = root.querySelector<HTMLElement>(".lp-land");
+    const observed = [...root.querySelectorAll<HTMLElement>(".lp-hz, [data-par]")];
+    if (hero) observed.push(hero);
+    if (land) observed.push(land);
+    observed.forEach((el) => watch.observe(el));
+
+    // Bands already on screen at hydration stay settled; moving them now would make them jump.
+    const bands = [...root.querySelectorAll<HTMLElement>(".lp-hz")];
+    const settled = new Set(bands.filter((el) => el.getBoundingClientRect().top < fold));
+    const placeBand = (el: HTMLElement, vh: number, writes: [Element & ElementCSSInlineStyle, string][]) => {
+      if (settled.has(el)) return;
+      const r = el.getBoundingClientRect();
+      const p = clamp((vh - r.top) / (vh * 0.75));
+      const amp = parseFloat(el.dataset.amp ?? "0");
+      for (const ly of el.querySelectorAll<SVGElement>(".lp-ly")) {
+        writes.push([ly, `translate3d(0,${((1 - p) * parseFloat(ly.dataset.depth ?? "0") * amp).toFixed(1)}px,0)`]);
+      }
+    };
+
+    const frame = (all = false) => {
+      const vh = window.innerHeight;
+      const y = window.scrollY;
+      // Reads first, then writes, so the browser lays out once.
+      const writes: [Element & ElementCSSInlineStyle, string][] = [];
+      if (hero && near.has(hero)) writes.push([hero, `translate3d(0,${(y * 0.22).toFixed(1)}px,0)`]);
+      for (const el of all ? bands : bands.filter((b) => near.has(b))) placeBand(el, vh, writes);
+      for (const el of near) {
+        if (!el.dataset.par) continue;
+        const r = el.parentElement!.getBoundingClientRect();
+        writes.push([el, `translate3d(0,${((r.top + r.height / 2 - vh / 2) * -parseFloat(el.dataset.par) - r.height * 0.08).toFixed(1)}px,0)`]);
+      }
+      if (land && near.has(land)) {
+        const start = land.getBoundingClientRect().top + y - vh;
+        const maxY = document.documentElement.scrollHeight - vh;
+        const p = clamp((y - start) / Math.max(1, maxY - start));
+        const span = land.clientHeight;
+        for (const l of land.querySelectorAll<HTMLElement>("[data-land]")) {
+          const off = ((1 - p) * parseFloat(l.dataset.land ?? "0") * span * 0.42).toFixed(1);
+          writes.push([l, l.dataset.word !== undefined ? `translate3d(-50%,${off}px,0)` : `translate3d(0,${off}px,0)`]);
+        }
+      }
+      for (const [el, t] of writes) el.style.transform = t;
+    };
     let queued = false;
-    const onScroll = () => {
+    function queue() {
       if (queued) return;
       queued = true;
       frames.push(
         requestAnimationFrame(() => {
           queued = false;
-          const y = window.scrollY;
-          if (hero && y < 1200) hero.style.transform = `translate3d(0, ${y * 0.22}px, 0)`;
-          const h = window.innerHeight;
-          for (const el of drifting) {
-            const r = el.parentElement!.getBoundingClientRect();
-            if (r.bottom < 0 || r.top > h) continue;
-            const k = parseFloat(el.dataset.par ?? "0");
-            el.style.transform = `translate3d(0, ${(r.top + r.height / 2 - h / 2) * -k}px, 0) scale(1.12)`;
-          }
+          frame();
         }),
       );
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
+    }
+    // Bands below the fold start sunk, so they rise when they come into view; the same after a
+    // resize redrew them.
+    frame(true);
+    const onGeometry = () => frame(true);
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    window.addEventListener("lp-geometry", onGeometry);
     return () => {
-      io.disconnect();
-      window.removeEventListener("scroll", onScroll);
+      reveal.disconnect();
+      watch.disconnect();
+      window.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
+      window.removeEventListener("lp-geometry", onGeometry);
       frames.forEach(cancelAnimationFrame);
     };
   }, []);

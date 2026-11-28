@@ -203,3 +203,62 @@ describe("mode head script", () => {
     expect(modeScript()).not.toMatch(/<\/?script/i);
   });
 });
+
+describe("landing palette (.landing, .dark .landing)", () => {
+  const lightLp = block(".landing");
+  const darkLp = { ...lightLp, ...block(".dark .landing") };
+  const TOKENS = Object.keys(lightLp).filter((k) => k.startsWith("lp-") && lightLp[k].startsWith("#"));
+  /** [foreground, background, minimum, what] */
+  const PAIRS: [string, string, number, string][] = [
+    ...["lp-cream", "lp-paper", "lp-soft"].flatMap((bg) => ["lp-ink", "lp-muted"].map((fg): [string, string, number, string] => [fg, bg, 4.5, "text on the page"])),
+    ["lp-ink", "lp-sage", 4.5, "text on sage"],
+    ["lp-sage-muted", "lp-sage", 4.5, "secondary text on sage"],
+    ["lp-sage-muted", "lp-sage-soft", 4.5, "lender chip"],
+    ["lp-on-forest", "lp-forest", 4.5, "text on forest"],
+    ["lp-on-forest", "lp-forest-2", 4.5, "category pill"],
+    ["lp-on-forest", "lp-forest-3", 4.5, "category pill, hover"],
+    ["lp-forest-muted", "lp-forest", 4.5, "secondary text on forest"],
+    ["lp-forest-muted", "lp-plist-no", 4.5, "never-shown item"],
+    ["lp-lime", "lp-forest", 4.5, "count in a pill, live number"],
+    ["lp-on-lime", "lp-lime", 4.5, "lime pill"],
+    ["lp-on-lime", "lp-lime-h", 4.5, "lime pill, hover"],
+    ["lp-lime-muted", "lp-lime", 4.5, "secondary text on the lime review"],
+    ["lp-mark-ink", "lp-mark", 4.5, "highlighted words in the FAQ"],
+    ["lp-pcard-ink", "lp-pcard", 4.5, "privacy card"],
+    ["lp-foot-ink", "lp-f5", 4.5, "footer links"],
+    ["lp-foot-muted", "lp-f5", 4.5, "footer text"],
+    ["lp-lime", "lp-f5", 4.5, "footer headings"],
+    ["lp-fern", "lp-cream", 3, "accent words in display headings (24 px and up)"],
+    ["lp-red-mark", "lp-plist-no-ic", 3, "red never-shown icon"],
+  ];
+
+  for (const [mode, palette] of [
+    ["light", lightLp],
+    ["dark", darkLp],
+  ] as const) {
+    it(`${mode}: every colour token is a six-digit hex value`, () => {
+      expect(TOKENS.length).toBeGreaterThan(40);
+      for (const token of TOKENS) expect(palette[token], token).toMatch(HEX);
+    });
+
+    it.each(PAIRS)(`${mode}: %s on %s reaches %s:1 (%s)`, (fg, bg, min) => {
+      expect(contrast(palette[fg], palette[bg])).toBeGreaterThanOrEqual(min);
+    });
+  }
+
+  it("dark landscape stays deep green or near-black, never blue", () => {
+    for (const token of TOKENS.filter((t) => !["lp-red-mark"].includes(t))) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(darkLp[token].slice(i, i + 2), 16));
+      expect(b - Math.max(r, g), token).toBeLessThanOrEqual(0);
+      expect(b - r, token).toBeLessThanOrEqual(12);
+    }
+  });
+
+  it("dark hill layers between sections are lighter than the sections they join (visible depth)", () => {
+    const lum = (t: string) => luminance(darkLp[t]);
+    for (const hill of ["lp-h-mist", "lp-h-sage", "lp-h-moss", "lp-h-leaf", "lp-h-fern", "lp-h-forest-2"]) {
+      expect(lum(hill), hill).toBeGreaterThan(lum("lp-cream"));
+      expect(lum(hill), hill).toBeGreaterThan(lum("lp-sage"));
+    }
+  });
+});
