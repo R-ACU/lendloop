@@ -18,7 +18,9 @@ const isAppRoute = createRouteMatcher([
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
-  if (req.nextUrl.pathname === "/") {
+  // The landing stays open to members (they reach it from the account menu). Only the sign-in
+  // page sends someone who is already signed in straight into the app.
+  if (req.nextUrl.pathname.startsWith("/sign-in")) {
     const { userId } = await auth();
     if (userId) return NextResponse.redirect(new URL("/browse", req.url));
   }

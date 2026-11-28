@@ -1,7 +1,7 @@
 "use client";
 
 import { useClerk } from "@clerk/nextjs";
-import { Bell, ChevronDown, HandHelping, House, Inbox, LayoutGrid, LogOut, Package, Search, ShieldCheck, UserRound } from "lucide-react";
+import { Bell, ChevronDown, Globe, HandHelping, House, Inbox, LayoutGrid, LogOut, Package, Search, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
@@ -180,6 +180,7 @@ function UserMenu() {
   const actions = [
     { key: "me", label: "Your page", Icon: UserRound, run: () => router.push("/me") },
     ...(isAdmin ? [{ key: "admin", label: "Admin", Icon: ShieldCheck, run: () => router.push("/admin") }] : []),
+    { key: "home", label: "LendLoop home", Icon: Globe, run: () => router.push("/") },
     { key: "out", label: "Sign out", Icon: LogOut, run: () => void signOut({ redirectUrl: "/" }) },
   ];
   const run = (i: number) => {
