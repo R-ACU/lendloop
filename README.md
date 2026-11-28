@@ -1,5 +1,7 @@
 # LendLoop
 
+[![CI](https://github.com/R-ACU/lendloop/actions/workflows/ci.yml/badge.svg)](https://github.com/R-ACU/lendloop/actions/workflows/ci.yml)
+
 Borrow what you need. Lend what you don't.
 
 LendLoop is a neighbourhood tool-lending board. Neighbours list tools they are willing to lend, ask to borrow each other's tools for a date range, and get notifications and overdue reminders sent by n8n. Built with Next.js (App Router), Clerk, Convex and n8n, in TypeScript.
@@ -297,7 +299,7 @@ Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-mem
 - The signed-in specs need `CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAIL` (a Clerk dev test user, signed in with Clerk testing tokens, no password in the repo) plus the local Convex; `e2e/global.setup.ts` reseeds it and gives the test user Alex's data and the admin role. Without Clerk keys they are skipped.
 - Measured against the production build on port 3240 with a Clerk development instance: **22 passed** (21 tests plus the setup step, `npx playwright test --project=app`, about 2.2 min).
 
-**CI** (`.github/workflows/ci.yml`): job `app` runs lint, typecheck, `npm test` and `npm run build` with placeholder public env; job `compose-smoke` starts n8n with docker compose and random secrets and runs `n8n/ci-smoke.mjs`. The repo has no remote yet, so CI has not run on GitHub. E2E is not part of CI (it needs a Clerk test instance, see [docs/PRODUCTION.md](docs/PRODUCTION.md)).
+**CI** (`.github/workflows/ci.yml`): job `app` runs lint, typecheck, `npm test` and `npm run build` with placeholder public env; job `compose-smoke` starts n8n with docker compose and random secrets and runs `n8n/ci-smoke.mjs`. Both jobs pass on GitHub Actions. E2E is not part of CI (it needs a Clerk test instance, see [docs/PRODUCTION.md](docs/PRODUCTION.md)).
 
 ## Project structure
 
