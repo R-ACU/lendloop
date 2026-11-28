@@ -289,12 +289,13 @@ Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-mem
 
 **End-to-end (Playwright, `e2e/`)**: runs against a running app on port 3240.
 
-- `e2e/public.spec.ts` (4 tests): public page shows only name and category (no owner, photo, availability or block), sign-in button, app pages redirect signed-out visitors, dark mode.
+- `e2e/public.spec.ts` (7 tests): public page shows only name and category of the newest tools (no owner, photo, availability or block), a category pill reveals that category, the FAQ keeps its icon in every state, sign-in button, app pages redirect signed-out visitors, dark mode, reduced motion.
+- `e2e/home.spec.ts` (2 tests): a signed-in member reaches the landing from the account menu and stays there; opening `/sign-in` while signed in lands in the app.
 - `e2e/flows.spec.ts` (9 tests): browse and filter, request with the success popup (focus inside, Escape, click outside, focus back), cancel, approve with a handover at the owner's place and decline, the note gone from Convex after "mark returned", add/edit/return/delete a listing with a photo, profile edit, admin screens.
 - `e2e/onboarding.spec.ts` (1 test): the welcome shows for a member without `onboardedAt`, skip and Escape hide it for the session, it comes back next session, block and name complete it for good.
 - `e2e/navigation.spec.ts` (2 tests): every entry of the top navigation and of the phone tab bar opens its page, the sliding indicator ends on the active entry and keeps a gap to the edge of its pill group.
 - The signed-in specs need `CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAIL` (a Clerk dev test user, signed in with Clerk testing tokens, no password in the repo) plus the local Convex; `e2e/global.setup.ts` reseeds it and gives the test user Alex's data and the admin role. Without Clerk keys they are skipped.
-- Measured against the production build on port 3240 with a Clerk development instance: **17 passed** (`npx playwright test --project=app`, setup included, about 1.9 min).
+- Measured against the production build on port 3240 with a Clerk development instance: **22 passed** (21 tests plus the setup step, `npx playwright test --project=app`, about 2.2 min).
 
 **CI** (`.github/workflows/ci.yml`): job `app` runs lint, typecheck, `npm test` and `npm run build` with placeholder public env; job `compose-smoke` starts n8n with docker compose and random secrets and runs `n8n/ci-smoke.mjs`. The repo has no remote yet, so CI has not run on GitHub. E2E is not part of CI (it needs a Clerk test instance, see [docs/PRODUCTION.md](docs/PRODUCTION.md)).
 
