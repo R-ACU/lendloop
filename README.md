@@ -15,6 +15,7 @@ This is a take-home assignment. All people, tools and e-mail addresses in the se
 - [Architecture](#architecture)
 - [Roles and rules](#roles-and-rules)
 - [n8n integration](#n8n-integration)
+- [Notification e-mails](#notification-e-mails)
 - [Security and data minimisation](#security-and-data-minimisation)
 - [Tests](#tests)
 - [Project structure](#project-structure)
@@ -57,7 +58,7 @@ The n8n workflows, as exported in `n8n/workflows/`:
 2. After sign-in the client calls `users.store` once. Convex creates the member row from the verified Clerk identity (first name, e-mail), always with role `user`. On the first sign-in a three-step welcome explains the board, asks for the member's block (one of six, "never your address") and lets them fix their first name and add a photo (`users.completeOnboarding`). Skipped, it asks again next session.
 3. Browse (`/browse`): every listed tool with today's availability (available, requested, on loan, overdue), filterable by category.
 4. Item page (`/tools/[id]`): photos, owner's first name and avatar, the owner's block as a text chip (never an address), booked date ranges (without names), a range picker to request a loan.
-5. Requesting creates a loan in status `pending` and shows a full-screen confirmation ("request sent."). In the same Convex transaction an outbox row is written and a delivery is scheduled. Convex POSTs a signed, minimal payload to the n8n "Request notification" workflow, which notifies the owner (mock: a JSON line in `data/notifications.log`) and writes `sent` back to Convex.
+5. Requesting creates a loan in status `pending` and shows a full-screen confirmation ("request sent."). In the same Convex transaction an outbox row is written and a delivery is scheduled. Convex POSTs a signed, minimal payload to the n8n "Request notification" workflow, which renders the owner's e-mail (mock: an HTML file in `data/mail-outbox/` plus a line in `data/notifications.log`) and writes `sent` back to Convex.
 6. Incoming (`/incoming`): the owner approves or declines. Approving asks where the tool changes hands: one of six public spots or "At my place" with a short note only that borrower sees, plus an optional time. Approving declines other pending requests for overlapping days. Each change notifies the borrower the same way.
 7. My listings (`/listings`): own tools, active loans, "mark returned", and the automation activity of each loan ("Notified 5 min ago", "Reminder sent 2 days ago").
 8. My requests (`/requests`): the borrower's requests, with cancel for pending ones, and for approved loans where to pick them up ("Pick up at Library steps · Sat 10 to 12"). The handover is deleted when the loan is returned, declined or cancelled.
@@ -238,6 +239,18 @@ Three workflows, exported in `n8n/workflows/`. Details, node by node: [docs/N8N.
 
 Reliability in one paragraph: Convex writes the loan change and the outbox row in one transaction and retries delivery after 1 min, 5 min, 30 min and 2 h; after the fifth failure the row is `dead`, visible to admins and re-queueable. Every HTTP node in n8n retries 3 times. Every write-back is keyed (`notify:<eventId>`, `reminder:<loanId>:<date>`, `wferr:<workflow>:<execution>`), so retries and replays create nothing new. Rejected signatures are logged on both sides.
 
+## Notification e-mails
+
+Every loan event and every overdue loan becomes a real HTML e-mail, rendered by n8n from the templates in `emails/templates/`. By default nothing is sent: the mail is written to `data/mail-outbox/<eventId>.html` (open it in a browser) and logged in `data/notifications.log`. A real SMTP branch is in the workflows and runs only with an SMTP credential and `LENDLOOP_MAIL_MODE=smtp` ([docs/N8N.md](docs/N8N.md#notification-e-mails)).
+
+| New request (to the owner) | Approved (to the borrower) | Overdue (to the borrower) |
+| :---: | :---: | :---: |
+| ![Request mail](docs/img/email-request.webp) | ![Approval mail](docs/img/email-approved.webp) | ![Overdue reminder](docs/img/email-overdue.webp) |
+
+- Each mail uses only the recipient's first name, the other person's first name, tool name, dates, days overdue and, on approvals at a public spot, the spot's name. No avatars, ratings, loan counts or notes: the backend does not send them, and a test checks every template placeholder against that list. All values are HTML-escaped.
+- There is no chat. The approval says "Pick up at Library steps" for a public spot, or "Sam shared the pickup details in the app" for a handover at the owner's place; the note never leaves Convex. Buttons only open the app, nothing is decided from a mail.
+- `npm run mail:preview` renders all seven templates (welcome, request, approved, declined, cancelled, returned, overdue) with invented data into [docs/emails/](docs/emails/) and `docs/img/email-*.webp`. The welcome mail exists only there: no event sends it yet.
+
 ## Security and data minimisation
 
 Short version. Threats, file references and tests for each: [SECURITY.md](SECURITY.md). Reasons: [DECISIONS.md](DECISIONS.md).
@@ -249,25 +262,26 @@ Short version. Threats, file references and tests for each: [SECURITY.md](SECURI
 - Public page: name and category only. No owner, no listing photos (a photo can show the inside of someone's home), no availability. The marketing photos around the list are the brand's own generated images.
 - Location is a coarse block of the neighbourhood (an enum of six), set by the member and shown as a word. Profiles have no address, street or coordinates. Where a tool changes hands is part of the loan: a public spot, or a short note for one borrower that is deleted when the loan ends.
 - Members see first name, avatar, bio and trust badge of others. Never an e-mail address.
-- n8n receives first name, e-mail, tool name and dates, and for approvals at a public spot its name. No notes, no handover note, no owner details for reminders. The outbox copy drops the e-mail once delivered. Log lines mask the address. n8n keeps execution data for 72 hours.
+- n8n receives the recipient's first name and e-mail, the other person's first name, tool name and dates, and for approvals at a public spot its name. No notes, no handover note, no other e-mail address. The outbox copy drops the e-mail once delivered. Log lines mask the address. n8n keeps execution data for 72 hours.
 - Admin actions (listing removal, trust changes, role grants, delivery retries) and rejected signatures go to an audit log.
 
 ## Tests
 
-Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **238 tests in 14 files, all passing, about 2.0 s.**
+Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **347 tests in 16 files, all passing, about 2.2 s.**
 
 | File | Tests | What it covers |
 | :--- | ---: | :--- |
 | `tests/convex/authorization.test.ts` | 23 | Public list, signed-out and unknown callers, own listings only, loan permissions, admin-only functions, role not settable by the client, no e-mail in member views, area only for signed-in members and only settable on your own profile |
 | `tests/convex/loans.test.ts` | 15 | Date validation, overlap rules, status transitions, phases, availability, category filter, rate limit |
-| `tests/convex/outbox.test.ts` | 12 | Recipient without e-mail fails once instead of retrying, enqueue on every status change, minimal payload, failed mutation enqueues nothing, signed delivery, retries with backoff, timeout, dead rows, admin retry, e-mail dropped after delivery |
-| `tests/convex/http.test.ts` | 16 | Signature checks (wrong secret, tampered, stale, future, missing headers, wrong path, missing secret), overdue endpoint fields, idempotent write-backs, workflow errors |
+| `tests/convex/outbox.test.ts` | 14 | Recipient without e-mail fails once instead of retrying, enqueue on every status change, minimal payload (the other person by first name only, also after an admin removal), failed mutation enqueues nothing, signed delivery, retries with backoff, timeout, dead rows, admin retry, e-mail dropped after delivery |
+| `tests/convex/http.test.ts` | 16 | Signature checks (wrong secret, tampered, stale, future, missing headers, wrong path, missing secret), overdue endpoint fields (owner by first name only), idempotent write-backs, workflow errors |
 | `tests/convex/files.test.ts` | 7 | Upload permissions, type and size, photo limit, foreign files, deletion on replace, profile |
 | `tests/convex/ui-queries.test.ts` | 8 | Activity feed and member history show first names only, removed listings hidden |
 | `tests/convex/handover.test.ts` | 7 | Only the owner sets a handover and only when approving, note rules, only owner and borrower read it (admins see only that there is one), deleted on return, decline, cancel and listing removal, n8n gets only a public spot's name |
 | `tests/convex/onboarding.test.ts` | 4 | Onboarding sets block, name and time for the caller only, enum and name length validated, signed-out refused, the chosen name survives the next sign-in |
 | `tests/convex/seed.test.ts` | 3 | Seed refuses without `ALLOW_SEED`, follows the loan rules, sends no webhooks |
-| `tests/n8n/workflows.test.ts` | 26 | Exported JSON: no secrets, hosts or paths, credential references, retries, error workflow set, schedule; runs the "Verify signature" code against valid, tampered, stale and malformed requests |
+| `tests/n8n/workflows.test.ts` | 27 | Exported JSON: no secrets, hosts or paths, credential references, retries, error workflow set, schedule; runs the "Verify signature" code against valid, tampered, stale and malformed requests |
+| `tests/n8n/emails.test.ts` | 43 | E-mail templates: only allowed fields per mail, every value HTML-escaped, extra event fields never reach the mail, no "chat", spot vs "at my place", buttons only open the app, images exist and are small, dark mode keeps the mail light; the Code nodes in the workflows are current and render the same HTML |
 | `tests/unit/hmac.test.ts` | 7 | HMAC scheme, RFC 4231 known-answer vector, constant-time compare |
 | `tests/unit/dates.test.ts` | 3 | ISO date helpers, inclusive ranges, loan phases |
 | `tests/unit/secrets.test.ts` | 2 | No secret-looking strings in any file git tracks or would track; env files are ignored |
@@ -299,6 +313,12 @@ convex/                 data and every rule
 n8n/
   workflows/*.json      exported workflows (no secrets)
   n8n.mjs               setup, start, convex-env, demo, run-overdue, export
+  build-templates.mjs   copies the e-mail templates and renderer into the workflow Code nodes
+emails/
+  build.mjs             writes templates/*.html (design source; --images renders the headline PNGs)
+  render.mjs            fills a template (escaped fields only), shared by n8n, preview and tests
+  preview.mjs           npm run mail:preview -> docs/emails/, docs/img/email-*.webp
+  templates/, img/      the seven mails and their images
   ci-smoke.mjs          smoke test against a running n8n
 src/
   app/                  public page, sign-in, (app)/ signed-in screens, globals.css (all colours and styles)
@@ -316,7 +336,7 @@ docs/                   BACKEND.md, N8N.md, PRODUCTION.md, CREDITS.md, img/
 
 ## Limits
 
-- Notifications are mock: one JSON line per message in `data/notifications.log`. No real e-mail is sent, so there is no bounce handling and no unsubscribe.
+- Notifications are mock by default: the rendered e-mail goes to `data/mail-outbox/` and a line to `data/notifications.log`. The SMTP branch is optional and untested against a real server; there is no bounce handling, no unsubscribe and no notification settings page (the footer links to the account page). Images are referenced relative to the outbox folder; a real deployment needs them hosted. The welcome mail is designed but not sent.
 - Delivery is at least once. If n8n sends a message but its 200 answer reaches Convex after the 10 s timeout, Convex retries and the neighbour gets the message twice. The write-back record stays single.
 - The n8n webhook does not remember event ids. A captured, correctly signed call replayed within the 5 minute window would send the message again. Over HTTPS in production this needs a leaked request first.
 - Secret rotation needs a short outage: there is one secret per direction and no key id.

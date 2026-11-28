@@ -90,11 +90,14 @@ Every loan create or status change calls `enqueueLoanEvent` inside the same muta
 ```json
 { "eventId": "uuid", "type": "loan.requested | loan.approved | loan.declined | loan.cancelled | loan.returned",
   "loanId": "...", "recipient": { "firstName": "Maya", "email": "maya@..." },
+  "counterpart": { "firstName": "Sam" },
   "tool": { "name": "Cordless drill" }, "dates": { "start": "2026-11-28", "end": "2026-11-30" },
   "handover": { "spot": "Library steps" } }
 ```
 
-`handover` appears only on `loan.approved` and only when the owner picked a public spot. "At my place", the note and the time are never sent.
+`counterpart` is the other person on the loan, by first name only: the borrower in mails to the owner (request, cancellation by the borrower), the owner in mails to the borrower (approved, declined, returned, cancellation by owner or admin). Never their e-mail, photo or anything else.
+
+`handover` appears only on `loan.approved` and only when the owner picked a public spot. "At my place", the note and the time are never sent; that approval mail only says the owner shared the details in the app.
 
 Recipient: `loan.requested` and `loan.cancelled` by the borrower go to the owner; approved, declined, returned and cancellations by owner or admin go to the borrower.
 
@@ -104,7 +107,7 @@ Non-2xx, network error, timeout (10 s) or missing configuration: retry after 1 m
 
 | Endpoint | Body | Effect |
 | :--- | :--- | :--- |
-| `GET /n8n/overdue-loans` | none | `[{ loanId, borrower: { firstName, email }, tool: { name }, endDate, daysOverdue }]` for approved loans with `endDate` before today. |
+| `GET /n8n/overdue-loans` | none | `[{ loanId, borrower: { firstName, email }, owner: { firstName }, tool: { name }, endDate, daysOverdue }]` for approved loans with `endDate` before today. The owner's first name is for the reminder text ("A quick note about Tom's ladder"). |
 | `POST /n8n/reminder-status` | `{ loanId, reminderDate, status: "sent" \| "failed" }` | Upsert by `reminder:<loanId>:<reminderDate>`. Same day again: no new row (`duplicate: true`); `failed` then `sent` updates the same row. `reminderDate` must be within the last 7 days or tomorrow. |
 | `POST /n8n/notification-status` | `{ eventId, loanId, status }` | Upsert by `notify:<eventId>`; the event must exist and belong to that loan. |
 | `POST /n8n/workflow-error` | `{ workflow, execution, node, message }` | One `workflow_error` event per `workflow` + `execution`, shown in automation health. |
