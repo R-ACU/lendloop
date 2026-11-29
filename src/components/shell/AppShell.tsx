@@ -1,13 +1,13 @@
 "use client";
 
 import { useClerk } from "@clerk/nextjs";
-import { Bell, ChevronDown, Globe, HandHelping, House, Inbox, LayoutGrid, LogOut, Package, Search, ShieldCheck, UserRound } from "lucide-react";
+import { Bell, ChevronDown, Globe, HandHelping, House, Inbox, LayoutGrid, LogOut, Moon, Package, Search, ShieldCheck, Sun, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../../../convex/_generated/api";
 import { Avatar } from "@/components/ui/Avatar";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { switchMode } from "@/components/ui/ThemeToggle";
 import { useSlider } from "@/components/ui/useSlider";
 import { cn } from "@/lib/cn";
 import { useDelayed } from "@/lib/motion";
@@ -75,7 +75,6 @@ function Shell({ children }: { children: ReactNode }) {
               <Search className="lucide" aria-hidden />
               <kbd>Ctrl K</kbd>
             </button>
-            <ThemeToggle />
             <Link href="/incoming" className="ibtn" data-tip={pending ? `${pending} new` : "Incoming"} aria-label={pending ? `${pending} new requests` : "Incoming requests"}>
               <Bell className="lucide" aria-hidden />
               {pending ? <span className="dot" /> : null}
@@ -177,14 +176,33 @@ function UserMenu() {
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
-  const actions = [
-    { key: "me", label: "Your page", Icon: UserRound, run: () => router.push("/me") },
-    ...(isAdmin ? [{ key: "admin", label: "Admin", Icon: ShieldCheck, run: () => router.push("/admin") }] : []),
-    { key: "home", label: "LendLoop home", Icon: Globe, run: () => router.push("/") },
-    { key: "out", label: "Sign out", Icon: LogOut, run: () => void signOut({ redirectUrl: "/" }) },
+  const item = (Icon: typeof Globe, label: string) => (
+    <>
+      <Icon className="lucide" aria-hidden />
+      {label}
+    </>
+  );
+  // The theme entry names the mode it switches to; CSS shows the right half (the mode is a class
+  // on <html>, set before the first paint). It keeps the menu open, so a second press switches back.
+  const actions: { key: string; content: ReactNode; run: () => void; keepOpen?: boolean }[] = [
+    { key: "me", content: item(UserRound, "Your page"), run: () => router.push("/me") },
+    ...(isAdmin ? [{ key: "admin", content: item(ShieldCheck, "Admin"), run: () => router.push("/admin") }] : []),
+    { key: "home", content: item(Globe, "LendLoop home"), run: () => router.push("/") },
+    {
+      key: "theme",
+      content: (
+        <>
+          <span className="to-dark">{item(Moon, "Dark mode")}</span>
+          <span className="to-light">{item(Sun, "Light mode")}</span>
+        </>
+      ),
+      run: switchMode,
+      keepOpen: true,
+    },
+    { key: "out", content: item(LogOut, "Sign out"), run: () => void signOut({ redirectUrl: "/" }) },
   ];
   const run = (i: number) => {
-    setOpen(false);
+    if (!actions[i]?.keepOpen) setOpen(false);
     actions[i]?.run();
   };
 
@@ -244,8 +262,7 @@ function UserMenu() {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => run(i)}
           >
-            <action.Icon className="lucide" aria-hidden />
-            {action.label}
+            {action.content}
           </li>
         ))}
       </ul>

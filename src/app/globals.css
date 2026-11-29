@@ -359,7 +359,7 @@ p { margin: 0; }
 .seg { position: relative; display: inline-flex; gap: 6px; padding: 6px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); }
 .seg.on-inner { background: var(--inner); box-shadow: none; }
 .seg-ind { position: absolute; top: 6px; left: 0; height: calc(100% - 12px); width: 0; border-radius: 999px; background: var(--ind); z-index: 0; opacity: 0; pointer-events: none;
-  transition: left 0.32s var(--ease), width 0.32s var(--ease), top 0.32s var(--ease), opacity 0.2s; }
+  transition: left 0.22s var(--ease), width 0.22s var(--ease), top 0.22s var(--ease), opacity 0.2s; }
 .seg.soft .seg-ind { background: var(--card); box-shadow: 0 1px 3px rgb(16 20 18 / 0.08); }
 .dark .seg.soft .seg-ind { background: var(--hover); box-shadow: none; }
 .seg-item { position: relative; z-index: 1; height: 40px; padding: 0 18px 0 15px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--acc-ink); white-space: nowrap;
@@ -439,6 +439,8 @@ kbd { white-space: nowrap; font-family: inherit; font-size: 12px; font-weight: 6
 .menu li .tick { margin-left: auto; opacity: 0; color: var(--acc); transition: opacity 0.15s; }
 .menu li[aria-selected="true"] .tick { opacity: 1; }
 .menu li .lucide { width: 16px; height: 16px; }
+.menu li .to-dark, .dark .menu li .to-light { display: contents; }
+.menu li .to-light, .dark .menu li .to-dark { display: none; }
 .menu .sep { height: 2px; background: var(--inner); margin: 2px 8px; padding: 0; cursor: default; }
 .menu .sep:hover { background: var(--inner); }
 

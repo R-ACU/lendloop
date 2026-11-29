@@ -5,6 +5,8 @@ import { useCallback, useLayoutEffect, useRef, type DependencyList } from "react
 /**
  * Sliding selection for a pill group: moves the `.seg-ind` sibling under the `.is-active`
  * item. First placement is instant, later changes glide; resizes and font loading re-place it.
+ * Only the group and its items are observed, never the indicator: its own width animates during
+ * a glide, and re-placing on that resize would snap it to the end after one frame.
  */
 export function useSlider<T extends HTMLElement>(deps: DependencyList) {
   const root = useRef<T>(null);
@@ -42,7 +44,7 @@ export function useSlider<T extends HTMLElement>(deps: DependencyList) {
     if (!el) return;
     const ro = new ResizeObserver(() => place(true));
     ro.observe(el);
-    for (const child of Array.from(el.children)) ro.observe(child);
+    for (const item of Array.from(el.querySelectorAll(":scope > .seg-item"))) ro.observe(item);
     if (document.fonts) void document.fonts.ready.then(() => place(true));
     return () => ro.disconnect();
   }, [place]);
