@@ -85,5 +85,5 @@ export async function memberLentCount(ctx: QueryCtx, userId: Id<"users">): Promi
  * caller is one of the two; it is never part of lists for others, admin views or public pages.
  */
 export function handoverView(loan: Doc<"loans">) {
-  return loan.handover ? { spot: loan.handover.spot, note: loan.handover.note ?? null, time: loan.handover.time ?? null } : null;
+  return loan.handover ? { note: loan.handover.note, time: loan.handover.time ?? null } : null;
 }

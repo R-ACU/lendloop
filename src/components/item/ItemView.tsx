@@ -494,7 +494,7 @@ function RequestPanel({ tool, ownerName }: { tool: Tool; ownerName: string }) {
                 </button>
               ) : null}
             </div>
-            {loan.handover ? <Pickup handover={loan.handover} ownerName={ownerName} as="borrower" /> : null}
+            {loan.handover ? <Pickup handover={loan.handover} as="borrower" /> : null}
             </div>
           ))}
         </div>

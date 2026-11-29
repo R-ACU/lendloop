@@ -1,9 +1,8 @@
 "use client";
 
 import type { FunctionReturnType } from "convex/server";
-import { BadgeCheck, Check, CheckCheck, History, Inbox, MessageCircle, TriangleAlert, X } from "lucide-react";
+import { BadgeCheck, Check, CheckCheck, History, Inbox, MapPin, MessageCircle, TriangleAlert, X } from "lucide-react";
 import { SuccessOverlay, type SuccessInfo } from "@/components/ui/SuccessOverlay";
-import { spotIcon, spotName } from "@/lib/handover";
 import { ApproveSheet, type HandoverInput } from "./ApproveSheet";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -52,17 +51,21 @@ function Incoming() {
       throw new Error(errorMessage(e));
     }
     const who = r.borrower?.firstName ?? "The borrower";
-    const Icon = spotIcon(handover.spot);
     setApproving(null);
     setDone({
       title: "approved.",
-      line: `${who} gets a note with the dates and where to pick it up.`,
+      line: `${who} gets a note and sees the pickup details in the app.`,
       tool: { name: r.tool?.name ?? "Tool", photoUrl: r.tool?.photoUrl ?? null, category: r.tool?.category },
       startDate: r.startDate,
       endDate: r.endDate,
       extra: {
-        Icon,
-        text: `${handover.spot === "my_place" ? "At your place" : spotName({ spot: handover.spot, note: null, time: null }, null)}${handover.time ? ` · ${handover.time}` : ""}`,
+        Icon: MapPin,
+        text: (
+          <span>
+            {handover.note}
+            {handover.time ? <span className="when"> · {handover.time}</span> : null}
+          </span>
+        ),
       },
       primary: { label: "See my listings", href: "/listings" },
       secondary: "Back to requests",

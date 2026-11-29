@@ -1,7 +1,7 @@
 /**
- * Handover per loan: where a tool changes hands. Only the owner sets it (when approving), only
- * owner and borrower read it, it is deleted when the loan ends, and n8n gets at most the name of
- * a public spot, never the note.
+ * Handover per loan: a free-text note on where and how a tool changes hands, plus an optional
+ * time. Only the owner sets it (when approving), only owner and borrower read it, it is deleted
+ * when the loan ends, and n8n never gets any of it.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../convex/_generated/api";
@@ -31,28 +31,35 @@ describe("setting it", () => {
     const t = setup();
     const { owner, borrower, loanId } = await pendingLoan(t);
     const stranger = await member(t, "Sam");
-    const handover = { spot: "my_place" as const, note: NOTE };
+    const handover = { note: NOTE };
     expect(await errorCode(borrower.as.mutation(api.loans.approve, { loanId, handover }))).toBe("FORBIDDEN");
     expect(await errorCode(stranger.as.mutation(api.loans.approve, { loanId, handover }))).toBe("NOT_FOUND");
     expect(await stored(t, loanId)).toBeNull();
 
-    await owner.as.mutation(api.loans.approve, { loanId, handover: { ...handover, time: "  Sat 10 to 12 " } });
-    expect(await stored(t, loanId)).toEqual({ spot: "my_place", note: NOTE, time: "Sat 10 to 12" });
+    await owner.as.mutation(api.loans.approve, { loanId, handover: { note: `  ${NOTE}  `, time: "  Sat 10 to 12 " } });
+    expect(await stored(t, loanId)).toEqual({ note: NOTE, time: "Sat 10 to 12" });
   });
 
-  test("a place needs a short note; public spots take none; unknown spots are refused", async () => {
+  test("the note is required, trimmed and 1 to 140 characters; the time at most 40; no spot field", async () => {
     const t = setup();
     const { owner, loanId } = await pendingLoan(t);
     const approve = (handover: unknown) => owner.as.mutation(api.loans.approve, { loanId, handover } as never);
-    expect(await errorCode(approve({ spot: "my_place" }))).toBe("INVALID");
-    expect(await errorCode(approve({ spot: "my_place", note: "   " }))).toBe("INVALID");
-    expect(await errorCode(approve({ spot: "my_place", note: "x".repeat(141) }))).toBe("INVALID");
-    expect(await errorCode(approve({ spot: "library_steps", note: NOTE }))).toBe("INVALID");
-    expect(await errorCode(approve({ spot: "library_steps", time: "x".repeat(41) }))).toBe("INVALID");
-    expect(await errorCode(approve({ spot: "14 Palm St" }))).toMatch(/^THROWN/);
+    expect(await errorCode(approve({}))).toMatch(/^THROWN/);
+    expect(await errorCode(approve({ note: "" }))).toBe("INVALID");
+    expect(await errorCode(approve({ note: "   " }))).toBe("INVALID");
+    expect(await errorCode(approve({ note: "x".repeat(141) }))).toBe("INVALID");
+    expect(await errorCode(approve({ note: NOTE, time: "x".repeat(41) }))).toBe("INVALID");
+    expect(await errorCode(approve({ spot: "library_steps", note: NOTE }))).toMatch(/^THROWN/);
     expect(await stored(t, loanId)).toBeNull();
-    await approve({ spot: "library_steps" });
-    expect(await stored(t, loanId)).toEqual({ spot: "library_steps" });
+    await approve({ note: ` ${"x".repeat(140)} ` });
+    expect(await stored(t, loanId)).toEqual({ note: "x".repeat(140) });
+  });
+
+  test("a one-character note and a 40-character time are accepted", async () => {
+    const t = setup();
+    const { owner, loanId } = await pendingLoan(t);
+    await owner.as.mutation(api.loans.approve, { loanId, handover: { note: "A", time: "y".repeat(40) } });
+    expect(await stored(t, loanId)).toEqual({ note: "A", time: "y".repeat(40) });
   });
 });
 
@@ -62,8 +69,8 @@ describe("reading it", () => {
     const { owner, borrower, toolId, loanId } = await pendingLoan(t);
     const stranger = await member(t, "Sam");
     const admin = await member(t, "Ada", { admin: true });
-    await owner.as.mutation(api.loans.approve, { loanId, handover: { spot: "my_place", note: NOTE, time: "Sat 10 to 12" } });
-    const expected = { spot: "my_place", note: NOTE, time: "Sat 10 to 12" };
+    await owner.as.mutation(api.loans.approve, { loanId, handover: { note: NOTE, time: "Sat 10 to 12" } });
+    const expected = { note: NOTE, time: "Sat 10 to 12" };
 
     expect((await owner.as.query(api.loans.get, { loanId }))?.handover).toEqual(expected);
     expect((await borrower.as.query(api.loans.get, { loanId }))?.handover).toEqual(expected);
@@ -78,7 +85,7 @@ describe("reading it", () => {
     const all = await admin.as.query(api.loans.allLoans, {});
     expect(all[0].hasHandover).toBe(true);
 
-    // Every other view: no note, no spot.
+    // Every other view: no note, no time.
     const others = [
       all,
       await t.query(api.tools.listPublic, {}),
@@ -88,7 +95,7 @@ describe("reading it", () => {
       await stranger.as.query(api.loans.recentActivity, {}),
       await admin.as.query(api.admin.members, {}),
     ];
-    for (const view of others) expect(JSON.stringify(view)).not.toMatch(/Blue gate|my_place|handover"/);
+    for (const view of others) expect(JSON.stringify(view)).not.toMatch(/Blue gate|Sat 10|handover"/);
   });
 });
 
@@ -96,7 +103,7 @@ describe("deleting it", () => {
   test("marking the loan returned deletes the handover", async () => {
     const t = setup();
     const { owner, loanId } = await pendingLoan(t);
-    await owner.as.mutation(api.loans.approve, { loanId, handover: { spot: "my_place", note: NOTE } });
+    await owner.as.mutation(api.loans.approve, { loanId, handover: { note: NOTE } });
     await owner.as.mutation(api.loans.markReturned, { loanId });
     expect(await stored(t, loanId)).toBeNull();
     expect(JSON.stringify(await t.run(async (ctx) => await ctx.db.get(loanId)))).not.toContain("Blue gate");
@@ -104,7 +111,7 @@ describe("deleting it", () => {
 
   test("decline, cancel and listing removal delete it too (even if one was planted on a request)", async () => {
     const t = setup();
-    const plant = (loanId: Id<"loans">) => t.run(async (ctx) => ctx.db.patch(loanId, { handover: { spot: "my_place", note: NOTE } }));
+    const plant = (loanId: Id<"loans">) => t.run(async (ctx) => ctx.db.patch(loanId, { handover: { note: NOTE } }));
 
     const a = await pendingLoan(t);
     await plant(a.loanId);
@@ -128,21 +135,22 @@ describe("n8n payload", () => {
   const approvedPayload = async (t: T, loanId: Id<"loans">) =>
     t.run(async (ctx) => (await ctx.db.query("outbox").collect()).find((r) => r.loanId === loanId && r.type === "loan.approved")!.payload);
 
-  test("a handover at the owner's place sends nothing about it: no note, no time, no spot", async () => {
+  test("the approval payload carries nothing about the handover: no note, no time, no field", async () => {
     const t = setup();
     const { owner, loanId } = await pendingLoan(t);
-    await owner.as.mutation(api.loans.approve, { loanId, handover: { spot: "my_place", note: NOTE, time: "Sat 10 to 12" } });
+    await owner.as.mutation(api.loans.approve, { loanId, handover: { note: NOTE, time: "Sat 10 to 12" } });
     const payload = await approvedPayload(t, loanId);
-    expect(payload.handover).toBeUndefined();
-    expect(JSON.stringify(payload)).not.toMatch(/Blue gate|Sat 10|my_place/);
+    expect(payload).not.toHaveProperty("handover");
+    expect(JSON.stringify(payload)).not.toMatch(/Blue gate|Sat 10|handover|spot/i);
   });
 
-  test("a public spot sends only its name", async () => {
+  test("no other event about that loan carries it either", async () => {
     const t = setup();
     const { owner, loanId } = await pendingLoan(t);
-    await owner.as.mutation(api.loans.approve, { loanId, handover: { spot: "library_steps", time: "Sat 10 to 12" } });
-    const payload = await approvedPayload(t, loanId);
-    expect(payload.handover).toEqual({ spot: "Library steps" });
-    expect(JSON.stringify(payload)).not.toContain("Sat 10");
+    await owner.as.mutation(api.loans.approve, { loanId, handover: { note: NOTE, time: "Sat 10 to 12" } });
+    await owner.as.mutation(api.loans.markReturned, { loanId });
+    const rows = await t.run(async (ctx) => (await ctx.db.query("outbox").collect()).filter((r) => r.loanId === loanId));
+    expect(rows.map((r) => r.type).sort()).toEqual(["loan.approved", "loan.requested", "loan.returned"]);
+    for (const row of rows) expect(JSON.stringify(row.payload)).not.toMatch(/Blue gate|Sat 10|handover/i);
   });
 });

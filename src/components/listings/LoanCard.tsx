@@ -97,7 +97,7 @@ export function LoanCard({
           </div>
         </div>
       )}
-      {loan.handover ? <Pickup handover={loan.handover} ownerName={null} as="owner" /> : null}
+      {loan.handover ? <Pickup handover={loan.handover} as="owner" /> : null}
       <Automation loan={loan} />
     </div>
   );

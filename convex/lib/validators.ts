@@ -36,28 +36,12 @@ export const vArea = v.union(...AREAS.map((a) => v.literal(a)));
 export type Area = Infer<typeof vArea>;
 
 /**
- * Where a lender hands a tool over. Six public spots of Palmetto Park (fictional), or
- * "my_place" with a short note only the borrower of that loan sees. Set by the owner when
- * approving, deleted when the loan ends.
+ * Where and how a lender hands a tool over: a short free-text note (where to meet, how to find
+ * them) plus an optional time window. Written by the owner when approving, read only by owner and
+ * borrower of that loan, deleted when the loan ends. Never sent to n8n.
  */
-export const HANDOVER_SPOTS = [
-  { key: "library_steps", label: "Library steps" },
-  { key: "lake_loop_park", label: "Lake Loop park entrance" },
-  { key: "old_town_cafe", label: "Old Town café patio" },
-  { key: "canal_boat_ramp", label: "Canal Side boat ramp" },
-  { key: "garden_gate", label: "Community garden gate" },
-  { key: "bayview_kiosk", label: "Bayview mailbox kiosk" },
-] as const;
-export type PublicSpot = (typeof HANDOVER_SPOTS)[number]["key"];
-export const vHandoverSpot = v.union(...HANDOVER_SPOTS.map((s) => v.literal(s.key)), v.literal("my_place"));
-export type HandoverSpot = Infer<typeof vHandoverSpot>;
-export const vHandover = v.object({ spot: vHandoverSpot, note: v.optional(v.string()), time: v.optional(v.string()) });
+export const vHandover = v.object({ note: v.string(), time: v.optional(v.string()) });
 export type Handover = Infer<typeof vHandover>;
-
-/** Display name of a public spot; null for "my_place" (never sent to n8n, never public). */
-export function publicSpotLabel(spot: HandoverSpot): string | null {
-  return HANDOVER_SPOTS.find((s) => s.key === spot)?.label ?? null;
-}
 
 export const vRole = v.union(v.literal("admin"), v.literal("user"));
 export type Role = Infer<typeof vRole>;
@@ -104,8 +88,6 @@ export const vOutboxPayload = v.object({
   counterpart: v.optional(v.object({ firstName: v.string() })),
   tool: v.object({ name: v.string() }),
   dates: v.object({ start: v.string(), end: v.string() }),
-  /** Only on loan.approved, only for public spots, only the spot's name. Never a note or "at my place". */
-  handover: v.optional(v.object({ spot: v.string() })),
 });
 export type OutboxPayload = Infer<typeof vOutboxPayload>;
 

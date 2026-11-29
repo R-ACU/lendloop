@@ -7,10 +7,7 @@ import { Thumb } from "@/components/ui/Thumb";
 import type { Category } from "@/lib/categories";
 import { fmtRange } from "@/lib/dates";
 import { useLastValue } from "@/lib/motion";
-import { SPOT_OPTIONS, type HandoverSpot } from "@/lib/handover";
-
-const NOTE_MAX = 140;
-const TIME_MAX = 40;
+import { HANDOVER_NOTE_MAX as NOTE_MAX, HANDOVER_TIME_MAX as TIME_MAX, type HandoverInput } from "@/lib/handover";
 
 export type ApproveTarget = {
   borrowerName: string;
@@ -19,12 +16,13 @@ export type ApproveTarget = {
   endDate: string;
 };
 
-export type HandoverInput = { spot: HandoverSpot; note?: string; time?: string };
+export type { HandoverInput };
 
 /**
- * Approving asks where the tool changes hands: one of six public spots of Palmetto Park, or
- * "At my place" with a short note that only this borrower sees. Nothing like an address is
- * stored on a profile; the note lives on this loan and is deleted when it ends.
+ * Approving asks where the tool changes hands: a short free-text note ("Library on Main St, by
+ * the bikes", "Blue gate, 14 Palm St") that only this borrower sees, plus an optional time.
+ * Nothing like an address is stored on a profile; the note lives on this loan and is deleted
+ * when it ends.
  */
 export function ApproveSheet({
   target,
@@ -44,20 +42,17 @@ export function ApproveSheet({
 }
 
 function ApproveForm({ target, onClose, onApprove }: { target: ApproveTarget; onClose: () => void; onApprove: (h: HandoverInput) => Promise<void> }) {
-  const [spot, setSpot] = useState<HandoverSpot | null>(null);
   const [note, setNote] = useState("");
   const [time, setTime] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const atHome = spot === "my_place";
 
   const submit = async () => {
-    if (!spot) return setError("Pick where you hand it over.");
-    if (atHome && !note.trim()) return setError(`Add a short note so ${target.borrowerName} finds you.`);
+    if (!note.trim()) return setError(`Say where ${target.borrowerName} finds you.`);
     setBusy(true);
     setError(null);
     try {
-      await onApprove({ spot, note: atHome ? note.trim() : undefined, time: time.trim() || undefined });
+      await onApprove({ note: note.trim(), time: time.trim() || undefined });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -82,51 +77,33 @@ function ApproveForm({ target, onClose, onApprove }: { target: ApproveTarget; on
           </small>
         </div>
       </div>
-      <div className="picks" role="radiogroup" aria-label="Handover spot">
-        {SPOT_OPTIONS.map(({ key, label, Icon }) => (
-          <label key={key} className={key === "my_place" ? "pick wide" : "pick"}>
-            <input
-              type="radio"
-              name="spot"
-              value={key}
-              checked={spot === key}
-              onChange={() => {
-                setSpot(key);
-                setError(null);
-              }}
-              data-autofocus={key === SPOT_OPTIONS[0].key ? true : undefined}
-            />
-            <span className="icirc" aria-hidden>
-              <Icon className="lucide" />
-            </span>
-            {label}
-          </label>
-        ))}
-      </div>
-      {atHome ? (
-        <div className="hand-more">
-          <label className="hand-lbl" htmlFor="handover-note">
-            <span>How {target.borrowerName} finds you</span>
-            <span aria-hidden>
-              {note.length}/{NOTE_MAX}
-            </span>
-          </label>
-          <textarea
-            id="handover-note"
-            className="input"
-            rows={1}
-            maxLength={NOTE_MAX}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Blue gate, 14 Palm St, after 5 pm"
-          />
-          <div className="hand-safe">
-            <ShieldCheck className="lucide" aria-hidden />
-            Only {target.borrowerName} sees this. It is deleted when the tool is back.
-          </div>
+      <div className="hand-more">
+        <label className="hand-lbl" htmlFor="handover-note">
+          <span>Where and how {target.borrowerName} finds you</span>
+          <span aria-hidden>
+            {note.length}/{NOTE_MAX}
+          </span>
+        </label>
+        <textarea
+          id="handover-note"
+          className="input"
+          rows={1}
+          aria-required
+          maxLength={NOTE_MAX}
+          value={note}
+          onChange={(e) => {
+            setNote(e.target.value);
+            setError(null);
+          }}
+          placeholder="Library on Main St, by the bikes · Blue gate, 14 Palm St"
+          data-autofocus
+        />
+        <div className="hand-safe">
+          <ShieldCheck className="lucide" aria-hidden />
+          Only {target.borrowerName} sees this. It is deleted when the tool is back.
         </div>
-      ) : null}
-      <div className="hand-more" style={{ animation: "none" }}>
+      </div>
+      <div className="hand-more">
         <label className="hand-lbl" htmlFor="handover-time">
           <span>Pickup time (optional)</span>
         </label>

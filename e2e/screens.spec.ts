@@ -87,12 +87,10 @@ for (const device of [
         await approvable.first().getByRole("button", { name: "Approve" }).click();
         const sheet = page.getByRole("dialog", { name: "Where do you hand it over?" });
         await expect(sheet).toBeVisible();
-        await sheet.getByRole("radio", { name: "At my place" }).check();
-        await sheet.getByLabel(/finds you/).fill("Blue gate, 14 Palm St, after 5 pm");
+        await sheet.getByLabel(/finds you/).fill("Blue gate, 14 Palm St");
         await sheet.getByLabel("Pickup time (optional)").fill("Sat 10 to 12");
         await page.waitForTimeout(600);
         await shot("approve-sheet", false);
-        await sheet.getByRole("radio", { name: "Library steps" }).check();
         await sheet.getByRole("button", { name: "Approve" }).click();
         const ok = page.getByRole("dialog", { name: "approved" });
         await expect(ok).toBeVisible();

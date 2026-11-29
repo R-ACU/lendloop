@@ -1,37 +1,24 @@
-import { createElement } from "react";
+import { MapPin } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { spotIcon, spotName, type HandoverView } from "@/lib/handover";
+import type { HandoverView } from "@/lib/handover";
 
 /**
- * Where a loan changes hands, for its borrower ("Pick up at Library steps · Sat 10 to 12") or
- * its owner ("Hand over at your place"). The note exists only for "at my place" and only these
- * two people ever get it from Convex.
+ * Where a loan changes hands, for its borrower ("Pick up: Library on Main St, by the bike racks ·
+ * Sat 10 to 12") or its owner ("Hand over: ..."). The note is free text the owner wrote when
+ * approving; only these two people ever get it from Convex.
  */
-export function Pickup({
-  handover,
-  ownerName,
-  as,
-  className,
-}: {
-  handover: HandoverView;
-  /** The lender's first name for the borrower's view; ignored for the owner's view. */
-  ownerName: string | null;
-  as: "borrower" | "owner";
-  className?: string;
-}) {
-  const name = spotName(handover, as === "borrower" ? ownerName : null);
+export function Pickup({ handover, as, className }: { handover: HandoverView; as: "borrower" | "owner"; className?: string }) {
   return (
     <div className={cn("pickup", className)} data-testid="pickup">
       <span className="icirc" aria-hidden>
-        {createElement(spotIcon(handover.spot), { className: "lucide", "aria-hidden": true })}
+        <MapPin className="lucide" aria-hidden />
       </span>
       <span className="t">
         <span>
-          {as === "borrower" ? "Pick up at " : "Hand over at "}
-          <b>{name}</b>
-          {handover.time ? ` · ${handover.time}` : ""}
+          {as === "borrower" ? "Pick up: " : "Hand over: "}
+          <b>{handover.note}</b>
+          {handover.time ? <span className="when"> · {handover.time}</span> : null}
         </span>
-        {handover.note ? <small>{handover.note}</small> : null}
       </span>
     </div>
   );

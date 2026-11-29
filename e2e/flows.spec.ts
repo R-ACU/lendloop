@@ -99,14 +99,14 @@ test("my requests: cancel an own pending request", async ({ page }) => {
   await signIn(page, "/requests");
   await expect(page.getByRole("heading", { name: "My requests" })).toBeVisible();
   // The loan the test user borrows (seed: Maya's drill) says where to pick it up; never more than that.
-  await expect(page.getByTestId("pickup").first()).toContainText(/Pick up at Library steps · Sat 10 to 12/);
+  await expect(page.getByTestId("pickup").first()).toContainText("Pick up: Library on Main St, by the bike racks · Sat 10 to 12");
   const cancel = page.getByRole("button", { name: /Cancel request for Stand mixer/ }).first();
   await cancel.click();
   await expect(page.getByText("Request cancelled")).toBeVisible();
   await expect(page.getByRole("link", { name: /Stand mixer/ }).first()).toContainText("Cancelled");
 });
 
-test("incoming: approve with a handover at my place, and decline another", async ({ page }) => {
+test("incoming: approve with a free-text handover, and decline another", async ({ page }) => {
   await signIn(page, "/incoming");
   const cards = page.locator(".pend");
   const before = await cards.count();
@@ -116,18 +116,20 @@ test("incoming: approve with a handover at my place, and decline another", async
 
   const sheet = page.getByRole("dialog", { name: "Where do you hand it over?" });
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole("radio")).toHaveCount(7);
-  // "At my place" needs a note; Convex would refuse it too.
-  await sheet.getByRole("radio", { name: "At my place" }).check();
+  // No predefined spots: one free-text note (required; Convex would refuse an empty one too).
+  await expect(sheet.getByRole("radio")).toHaveCount(0);
+  await expect(sheet).toContainText("It is deleted when the tool is back.");
   await sheet.getByRole("button", { name: "Approve" }).click();
-  await expect(sheet.getByRole("alert")).toContainText("Add a short note");
-  await sheet.getByLabel(/finds you/).fill("Blue gate, 14 Palm St, after 5 pm");
+  await expect(sheet.getByRole("alert")).toContainText("Say where");
+  const note = sheet.getByLabel(/Where and how .* finds you/);
+  await expect(note).toHaveAttribute("maxlength", "140");
+  await note.fill("Blue gate, 14 Palm St");
   await sheet.getByLabel("Pickup time (optional)").fill("Sat 10 to 12");
   await sheet.getByRole("button", { name: "Approve" }).click();
 
   const popup = page.getByRole("dialog", { name: "approved" });
   await expect(popup).toBeVisible();
-  await expect(popup).toContainText("At your place · Sat 10 to 12");
+  await expect(popup).toContainText("Blue gate, 14 Palm St · Sat 10 to 12");
   await page.keyboard.press("Escape");
   await expect(popup).toBeHidden();
   await expect(cards).toHaveCount(before - 1);
@@ -143,7 +145,7 @@ test("handover: the owner sees it on the loan, and marking it returned deletes t
   await signIn(page, "/listings");
   const loan = page.locator(".loan").filter({ hasText: "Blue gate, 14 Palm St" });
   await expect(loan).toHaveCount(1);
-  await expect(loan.getByTestId("pickup")).toContainText("Hand over at your place · Sat 10 to 12");
+  await expect(loan.getByTestId("pickup")).toContainText("Hand over: Blue gate, 14 Palm St · Sat 10 to 12");
   await loan.getByRole("button", { name: "Mark returned" }).click();
   await expect(page.getByText(/marked returned/)).toBeVisible();
   await expect.poll(() => loansTable()).not.toContain("Blue gate");

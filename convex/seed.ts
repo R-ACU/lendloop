@@ -78,11 +78,11 @@ type LoanSeed = {
 };
 
 const LOANS: LoanSeed[] = [
-  { tool: "tent", borrower: "tom", start: -3, end: 3, status: "approved", requestedDaysAgo: 9, note: "Weekend at the lake with the kids.", handover: { spot: "lake_loop_park", time: "Fri after 6 pm" } },
-  { tool: "tent", borrower: "lea", start: 14, end: 16, status: "approved", requestedDaysAgo: 2, handover: { spot: "my_place", note: "Yellow door behind the hibiscus hedge, ring twice.", time: "Sat 9 to 11" } },
-  { tool: "drill", borrower: "alex", start: -2, end: 5, status: "approved", requestedDaysAgo: 4, note: "Putting up shelves in the hallway.", handover: { spot: "library_steps", time: "Sat 10 to 12" } },
+  { tool: "tent", borrower: "tom", start: -3, end: 3, status: "approved", requestedDaysAgo: 9, note: "Weekend at the lake with the kids.", handover: { note: "Lake Loop park entrance, by the big oak.", time: "Fri after 6 pm" } },
+  { tool: "tent", borrower: "lea", start: 14, end: 16, status: "approved", requestedDaysAgo: 2, handover: { note: "Yellow door behind the hibiscus hedge, ring twice.", time: "Sat 9 to 11" } },
+  { tool: "drill", borrower: "alex", start: -2, end: 5, status: "approved", requestedDaysAgo: 4, note: "Putting up shelves in the hallway.", handover: { note: "Library on Main St, by the bike racks", time: "Sat 10 to 12" } },
   { tool: "mixer", borrower: "priya", start: -30, end: -27, status: "returned", requestedDaysAgo: 34 },
-  { tool: "stove", borrower: "lea", start: -6, end: -1, status: "approved", requestedDaysAgo: 10, handover: { spot: "old_town_cafe" } },
+  { tool: "stove", borrower: "lea", start: -6, end: -1, status: "approved", requestedDaysAgo: 10, handover: { note: "Old Town café patio, corner table." } },
   { tool: "socket", borrower: "tom", start: -20, end: -18, status: "returned", requestedDaysAgo: 22 },
   { tool: "hedge", borrower: "sam", start: 2, end: 4, status: "pending", requestedDaysAgo: 0, note: "The front hedge has gone wild." },
   { tool: "washer", borrower: "lea", start: -12, end: -11, status: "declined", requestedDaysAgo: 14 },
@@ -90,7 +90,7 @@ const LOANS: LoanSeed[] = [
   { tool: "carpet", borrower: "jonas", start: -8, end: -7, status: "cancelled", requestedDaysAgo: 11 },
   { tool: "projector", borrower: "maya", start: -15, end: -14, status: "returned", requestedDaysAgo: 18 },
   { tool: "saw", borrower: "priya", start: -7, end: -2, status: "approved", requestedDaysAgo: 12, reminders: [1, 0] },
-  { tool: "ladder", borrower: "jonas", start: -1, end: 4, status: "approved", requestedDaysAgo: 5, handover: { spot: "my_place", note: "Side gate, the ladder leans on the shed. After 5 pm.", time: "Mon after 5 pm" } },
+  { tool: "ladder", borrower: "jonas", start: -1, end: 4, status: "approved", requestedDaysAgo: 5, handover: { note: "Side gate, the ladder leans on the shed.", time: "Mon after 5 pm" } },
   { tool: "pasta", borrower: "maya", start: 3, end: 5, status: "pending", requestedDaysAgo: 0, note: "Ravioli night for eight." },
   { tool: "barrow", borrower: "tom", start: 1, end: 2, status: "pending", requestedDaysAgo: 1 },
   { tool: "truck", borrower: "lea", start: 6, end: 7, status: "pending", requestedDaysAgo: 0, note: "Moving a sofa to the lanai." },
@@ -225,15 +225,19 @@ export const run = internalMutation({
 });
 
 /**
- * Hands the demo persona "Alex" to a real account: you take over Alex's tools, loans and,
- * where your profile is empty, bio, avatar and cover. Run once after your first sign-in.
+ * Hands a demo persona (default "Alex") to a real account: you take over that persona's tools,
+ * loans and, where your profile is empty, bio, avatar and cover. Run once after your first
+ * sign-in. The e2e setup also hands "Sam" to a second test account, so both sides of a loan can
+ * be signed in.
  */
 export const attachMe = internalMutation({
-  args: { email: v.optional(v.string()) },
-  handler: async (ctx, { email }) => {
+  args: { email: v.optional(v.string()), persona: v.optional(v.string()) },
+  handler: async (ctx, { email, persona = "alex" }) => {
     guard();
-    const alex = await ctx.db.query("users").withIndex("by_token", (q) => q.eq("tokenIdentifier", `${SEED_PREFIX}alex`)).unique();
-    if (!alex) fail("NOT_FOUND", "Nothing to attach: run seed:run first (or Alex was already attached).");
+    const person = PEOPLE.find((p) => p.key === persona);
+    if (!person) fail("INVALID", `Unknown persona: ${persona.slice(0, 20)}`);
+    const seedUser = await ctx.db.query("users").withIndex("by_token", (q) => q.eq("tokenIdentifier", `${SEED_PREFIX}${person.key}`)).unique();
+    if (!seedUser) fail("NOT_FOUND", `Nothing to attach: run seed:run first (or ${person.firstName} was already attached).`);
 
     let me: Doc<"users"> | null = null;
     if (email) {
@@ -245,33 +249,33 @@ export const attachMe = internalMutation({
     if (!me || me.tokenIdentifier.startsWith(SEED_PREFIX)) fail("NOT_FOUND", "No signed-in account found. Sign in once in the app first.");
 
     let tools = 0;
-    for (const tool of await ctx.db.query("tools").withIndex("by_owner", (q) => q.eq("ownerId", alex._id)).collect()) {
+    for (const tool of await ctx.db.query("tools").withIndex("by_owner", (q) => q.eq("ownerId", seedUser._id)).collect()) {
       await ctx.db.patch(tool._id, { ownerId: me._id });
       tools++;
     }
     let loans = 0;
-    for (const loan of await ctx.db.query("loans").withIndex("by_owner", (q) => q.eq("ownerId", alex._id)).collect()) {
+    for (const loan of await ctx.db.query("loans").withIndex("by_owner", (q) => q.eq("ownerId", seedUser._id)).collect()) {
       await ctx.db.patch(loan._id, { ownerId: me._id });
       loans++;
     }
-    for (const loan of await ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", alex._id)).collect()) {
+    for (const loan of await ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", seedUser._id)).collect()) {
       await ctx.db.patch(loan._id, { borrowerId: me._id });
       loans++;
     }
     for (const file of await ctx.db.query("files").collect()) {
-      if (file.ownerId === alex._id) await ctx.db.patch(file._id, { ownerId: me._id });
+      if (file.ownerId === seedUser._id) await ctx.db.patch(file._id, { ownerId: me._id });
     }
-    // Your own avatar and cover win; Alex's copies are then not needed any more.
-    const unusedAvatar = me.avatarId ? alex.avatarId : undefined;
-    const unusedCover = me.coverId ? alex.coverId : undefined;
+    // Your own avatar and cover win; the persona's copies are then not needed any more.
+    const unusedAvatar = me.avatarId ? seedUser.avatarId : undefined;
+    const unusedCover = me.coverId ? seedUser.coverId : undefined;
     await ctx.db.patch(me._id, {
-      bio: me.bio ?? alex.bio,
-      area: me.area ?? alex.area,
+      bio: me.bio ?? seedUser.bio,
+      area: me.area ?? seedUser.area,
       onboardedAt: me.onboardedAt ?? Date.now(),
-      avatarId: me.avatarId ?? alex.avatarId,
-      coverId: me.coverId ?? alex.coverId,
+      avatarId: me.avatarId ?? seedUser.avatarId,
+      coverId: me.coverId ?? seedUser.coverId,
     });
-    await ctx.db.delete(alex._id);
+    await ctx.db.delete(seedUser._id);
     for (const id of [unusedAvatar, unusedCover]) {
       if (!id) continue;
       const claimRow = await ctx.db.query("files").withIndex("by_storage", (q) => q.eq("storageId", id)).unique();

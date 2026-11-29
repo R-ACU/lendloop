@@ -2,14 +2,14 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { notificationKey } from "./automation";
-import { publicSpotLabel, type LoanEventType, type OutboxPayload } from "./validators";
+import type { LoanEventType, OutboxPayload } from "./validators";
 
 /**
  * Transactional outbox: called inside the same mutation that changes the loan, so the
  * status change and the notification either both happen or neither does.
  * The payload carries only what the message needs: the recipient's first name and address, the
- * other person's first name (the borrower for the owner, the owner for the borrower), tool name,
- * dates and, on approvals at a public spot, the spot's name.
+ * other person's first name (the borrower for the owner, the owner for the borrower), tool name
+ * and dates. Nothing about the handover: where and how a tool changes hands stays in Convex.
  */
 export async function enqueueLoanEvent(
   ctx: MutationCtx,
@@ -44,9 +44,6 @@ export async function enqueueLoanEvent(
     tool: { name: tool?.name ?? "Tool" },
     dates: { start: loan.startDate, end: loan.endDate },
   };
-  // The approval message may name a public pickup spot. "At my place" and every note stay in Convex.
-  const spot = type === "loan.approved" && loan.handover ? publicSpotLabel(loan.handover.spot) : null;
-  if (spot) payload.handover = { spot };
   const outboxId = await ctx.db.insert("outbox", {
     eventId,
     loanId: loan._id,

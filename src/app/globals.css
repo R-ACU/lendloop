@@ -1625,8 +1625,10 @@ dialog.sheet::backdrop { background: transparent; }
 .ok-item .thumb.lg { width: 64px; height: 64px; border-radius: 20px; }
 .ok-item .t { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .ok-item b { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ok-item small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13.5px; }
-.ok-item small .lucide { width: 14px; height: 14px; flex: none; }
+.ok-item small { display: flex; align-items: flex-start; gap: 6px; color: var(--muted); font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.ok-item small .lucide { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+/* a pickup time never breaks in the middle ("Sat 10 / to 12") */
+.ok-item small .when, .pickup .when { white-space: nowrap; }
 .ok-actions { margin-top: 16px; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sheet.in .ok > :not(.ok-check) { animation: ok-rise 0.42s var(--ease) backwards; }
 .sheet.in .ok > .ok-title { animation-delay: 0.22s; }
@@ -1635,7 +1637,7 @@ dialog.sheet::backdrop { background: transparent; }
 .sheet.in .ok > .ok-actions { animation-delay: 0.4s; }
 @keyframes ok-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
-/* radio cards (handover spots, blocks): the native radio stays for keyboard and screen readers */
+/* radio cards (blocks): the native radio stays for keyboard and screen readers */
 .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pick { position: relative; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 8px 16px 8px 8px; border-radius: 22px; background: var(--inner); cursor: pointer; font-weight: 600; font-size: 14.5px;
   transition: background-color 0.18s var(--ease), color 0.18s var(--ease), transform 0.12s var(--ease); }
@@ -1656,7 +1658,7 @@ dialog.sheet::backdrop { background: transparent; }
 .hand-top h2 { font-family: var(--font-display), var(--font-allo), sans-serif; font-weight: 400; font-size: 30px; line-height: 0.95; color: var(--acc-ink); text-transform: lowercase; font-feature-settings: "liga" 0; }
 .hand-top small { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--muted); font-size: 13.5px; }
 .hand-top small .lucide { width: 14px; height: 14px; }
-.hand-more { display: flex; flex-direction: column; gap: 8px; animation: ok-rise 0.28s var(--ease) both; }
+.hand-more { display: flex; flex-direction: column; gap: 8px; }
 .hand-lbl { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 6px; display: flex; justify-content: space-between; padding-right: 6px; }
 .hand textarea.input { height: auto; min-height: 50px; padding: 14px 16px; resize: none; field-sizing: content; line-height: 1.4; }
 .hand-safe { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; padding-left: 6px; }
@@ -1672,7 +1674,8 @@ dialog.sheet::backdrop { background: transparent; }
 .pickup b { font-weight: 700; color: var(--acc-ink); }
 .pickup small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .spot-chip { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; height: 26px; padding: 0 11px 0 8px; border-radius: 999px; background: var(--inner); color: var(--muted); font-size: 12.5px; font-weight: 600; vertical-align: middle; }
-.spot-chip .lucide { width: 13px; height: 13px; }
+.spot-chip .lucide { width: 13px; height: 13px; flex: none; }
+.spot-chip > span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row:hover .spot-chip, .arow:hover .spot-chip { background: var(--card); }
 
 /* onboarding: three steps on a large sheet, a brand photo beside them */
@@ -1861,6 +1864,8 @@ dialog.sheet::backdrop { background: transparent; }
   .g-bar { font-size: 12px; padding: 0 8px; }
   .row { grid-template-columns: 48px minmax(0, 1fr) auto; row-gap: 2px; }
   .row .owner-c, .row .chevr { display: none; }
+  /* no room for the pickup chip next to the name; the card above shows the full line */
+  .row .spot-chip { display: none; }
   .row .dt { grid-column: 2; grid-row: 2; font-size: 13px; }
   .row .pill { grid-column: 3; grid-row: 1 / 3; }
   .row .nm { grid-column: 2; grid-row: 1; }

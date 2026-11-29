@@ -43,7 +43,7 @@ function requireStatus(loan: Doc<"loans">, status: Doc<"loans">["status"]) {
   if (loan.status !== status) fail("CONFLICT", `This request is ${loan.status}, not ${status}.`);
 }
 
-/** A loan that ends (returned, declined, cancelled) loses its handover: the place and note are deleted. */
+/** A loan that ends (returned, declined, cancelled) loses its handover: the note and time are deleted. */
 const ENDED = new Set<Doc<"loans">["status"]>(["returned", "declined", "cancelled"]);
 
 async function setStatus(ctx: MutationCtx, loan: Doc<"loans">, patch: Partial<Doc<"loans">>) {
@@ -53,20 +53,16 @@ async function setStatus(ctx: MutationCtx, loan: Doc<"loans">, patch: Partial<Do
 }
 
 /**
- * Validates the handover the owner picks when approving: a public spot (no note) or
- * "my_place" with a short note (required, at most 140 characters), plus an optional time window.
+ * Validates the handover the owner writes when approving: a free-text note on where and how the
+ * borrower finds them (required, trimmed, 1 to 140 characters), plus an optional time window.
  */
 function cleanHandover(handover: Handover): Handover {
-  const note = handover.note?.trim() || undefined;
+  const note = handover.note.trim();
   const time = handover.time?.trim() || undefined;
-  if (handover.spot === "my_place") {
-    if (!note) fail("INVALID", "Add a short note so the borrower finds your place.");
-    if (note.length > LIMITS.handoverNote.max) fail("INVALID", `The note can be at most ${LIMITS.handoverNote.max} characters.`);
-  } else if (note) {
-    fail("INVALID", "A note is only for handovers at your place.");
-  }
+  if (!note) fail("INVALID", "Say where you hand it over.");
+  if (note.length > LIMITS.handoverNote.max) fail("INVALID", `The note can be at most ${LIMITS.handoverNote.max} characters.`);
   if (time && time.length > LIMITS.handoverTime.max) fail("INVALID", `The time can be at most ${LIMITS.handoverTime.max} characters.`);
-  return { spot: handover.spot, note, time };
+  return { note, time };
 }
 
 
