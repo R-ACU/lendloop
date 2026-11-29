@@ -25,7 +25,7 @@ Three n8n workflows handle everything that leaves the app: request notifications
 | :--- | :--- |
 | Convex webhook | `POST /webhook/lendloop/request-notification`, raw body on, answers through response nodes. |
 | Read raw body, Prepare check, Sign raw body | Takes the exact request bytes and computes the expected HMAC-SHA256 over `${timestamp}.${rawBody}` with the **outbound** secret (n8n credential). |
-| Verify signature | `v1=<hex>` format, timestamp within 5 minutes (past or future), constant-time compare, then a strict payload check (UUID event id, known event type, required fields). Passes on only `eventId, type, loanId, recipient { firstName, email }, counterpart { firstName }, tool { name }, dates` and, on approvals at a public spot, `handover { spot }`. |
+| Verify signature | `v1=<hex>` format, timestamp within 5 minutes (past or future), constant-time compare, then a strict payload check (UUID event id, known event type, required fields). Passes on only `eventId, type, loanId, recipient { firstName, email }, counterpart { firstName }, tool { name }, dates`; anything else (a `handover` included) is dropped. |
 | Valid? → false | `401` (bad or missing signature, stale timestamp) or `400` (signed but malformed), one log line with the reason only, nothing is sent. |
 | Render e-mail | Picks the template for the event type and fills it (see [Notification e-mails](#notification-e-mails)). |
 | Real e-mail? → Send (mock): write to data/mail-outbox | Default: the rendered HTML goes to `data/mail-outbox/<eventId>.html`. |
@@ -68,7 +68,7 @@ Separate secrets per direction: a leaked n8n credential can't forge events into 
 
 ## Data minimisation and secrets
 
-- n8n receives the recipient's first name and e-mail, the other person's first name, tool name and dates (plus a public spot's name on approvals); the overdue endpoint adds end date, days overdue and the owner's first name. Nothing else (no loan notes, no handover note, no other e-mail address).
+- n8n receives the recipient's first name and e-mail, the other person's first name, tool name and dates; the overdue endpoint adds end date, days overdue and the owner's first name. Nothing else (no loan notes, no handover note, no other e-mail address).
 - Log lines mask the address (`m***@lendloop.example`). n8n keeps execution data 72 hours (`EXECUTIONS_DATA_MAX_AGE`); Convex drops the e-mail from its outbox copy once delivered.
 - Secrets exist only in `.env.local` / `.env`, Convex env vars and n8n's encrypted credentials. `setup` writes them to a temporary file (mode 600), runs `n8n import:credentials`, deletes the file and checks it is gone.
 - n8n's process environment is built from an allowlist (system variables plus n8n settings). The workflows read only `$env.LENDLOOP_CONVEX_SITE_URL` and the non-secret mail settings (`LENDLOOP_APP_URL`, `LENDLOOP_EMAIL_ASSET_URL`, `LENDLOOP_EMAIL_FONT_URL`, `LENDLOOP_MAIL_MODE`, `LENDLOOP_MAIL_FROM`), so expression access to `$env` is enabled while no secret is in that environment. File nodes may only write to `data/` (`N8N_RESTRICT_FILE_ACCESS_TO`).
@@ -92,7 +92,7 @@ Other commands: `run-overdue` (run the reminder workflow once now through the n8
 
 ### What `demo` proves
 
-1. A seeded neighbour requests a tool (`loans:request` via `convex run --identity`), the owner approves with pickup at a public spot: Convex delivers both events (outbox `delivered`), n8n writes `sent` back, exactly one record per event, two lines in `data/notifications.log` and two rendered mails in `data/mail-outbox/` (the approval names the spot); a replayed write-back returns `duplicate: true`.
+1. A seeded neighbour requests a tool (`loans:request` via `convex run --identity`), the owner approves with a pickup note (which stays in Convex): Convex delivers both events (outbox `delivered`), n8n writes `sent` back, exactly one record per event, two lines in `data/notifications.log` and two rendered mails in `data/mail-outbox/` (the approval says the details are in the app and contains neither the note nor the time); a replayed write-back returns `duplicate: true`.
 2. The overdue workflow runs twice: one reminder record per overdue loan for today, the second run sends nothing; a replayed reminder write-back is a no-op.
 3. Tampered body, wrong secret and a stale timestamp are rejected by n8n with 401 and logged with their reason, nothing is sent; a tampered write-back is rejected by Convex with 401 and lands in its audit log.
 4. A correctly signed event whose write-back Convex refuses (unknown event, 404) fails after 3 tries; the error workflow logs it and Convex stores it as `workflow_error`.
@@ -118,14 +118,14 @@ Seven templates in `emails/templates/` (design "Sky card": sky photo, white card
 | Event | Template | To | Uses |
 | :--- | :--- | :--- | :--- |
 | `loan.requested` | request | owner | both first names, tool, dates; Approve and Decline both only open the app |
-| `loan.approved` | approved | borrower | both first names, tool, dates (week strip), "Pick up at <spot>" for a public spot, otherwise "<Owner> shared the pickup details in the app" |
+| `loan.approved` | approved | borrower | both first names, tool, dates (week strip), "<Owner> shared the pickup details in the app" (never a place) |
 | `loan.declined` | declined | borrower | both first names, tool, dates |
 | `loan.cancelled` | cancelled | the other side | both first names, tool, dates |
 | `loan.returned` | returned | borrower | both first names, tool, dates |
 | overdue (second workflow) | overdue | borrower | both first names, tool, due date, days overdue |
 | none yet | welcome | new member | first name; rendered only by `npm run mail:preview` (see below) |
 
-- **Data.** Templates use only fields derived from the payload (`FIELD_SOURCES` in `emails/render.mjs`); `tests/n8n/emails.test.ts` checks every placeholder against what each mail may use. No avatars, ratings, loan counts, notes or addresses, because the backend never sends them. The handover note and "at my place" stay in Convex.
+- **Data.** Templates use only fields derived from the payload (`FIELD_SOURCES` in `emails/render.mjs`); `tests/n8n/emails.test.ts` checks every placeholder against what each mail may use. No avatars, ratings, loan counts, notes or addresses, because the backend never sends them. The handover note and time stay in Convex.
 - **Escaping.** `{{field}}` is always HTML-escaped; there is no raw insertion. Sections `{{#field}}...{{/field}}` and `{{^field}}...{{/field}}` only switch on whether a field is set.
 - **Real e-mail rules.** 600 px tables, inline CSS plus a small `<style>` for phones, bulletproof buttons (VML for Outlook), alt texts, preheader, no JavaScript, 12 to 21 KB of HTML. Headlines are 2x PNGs of the display font; names, tools and dates are live text. Dark mode: the mail stays light, only the outer canvas darkens.
 - **How it gets into n8n.** A Code node cannot read repo files, so `node n8n/build-templates.mjs` copies the renderer and the templates a workflow needs into its Code node ("Render e-mail", "Build reminder"). `setup` refuses to import a workflow that is out of date with `emails/`, and a test checks the same.

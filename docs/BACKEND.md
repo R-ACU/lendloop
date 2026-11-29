@@ -36,7 +36,7 @@ Deployment env vars (`npx convex env set`): `CLERK_JWT_ISSUER_DOMAIN`, `LENDLOOP
 | :--- | :--- |
 | `users` | Member profile. `email` is used only for notifications and is never returned to other members. `accent` is one of teal, blue, indigo, green, violet. `area` (optional) is one of six blocks of the neighbourhood, never an address. `onboardedAt` is set by `completeOnboarding`. |
 | `tools` | Listings, max 5 photos. Removal is a soft delete (`removedAt`, `removedBy`), photos are deleted from storage. |
-| `loans` | A borrow request is a loan in status `pending`; then `approved`, `declined`, `cancelled` or `returned`. Derived phase: `upcoming`, `active` (approved, today in range), `overdue` (approved, end before today). `handover` (optional) `{ spot, note?, time? }`: where the tool changes hands, set by the owner in `approve`, deleted when the loan ends. |
+| `loans` | A borrow request is a loan in status `pending`; then `approved`, `declined`, `cancelled` or `returned`. Derived phase: `upcoming`, `active` (approved, today in range), `overdue` (approved, end before today). `handover` (optional) `{ note, time? }`: free text on where and how the tool changes hands, set by the owner in `approve`, deleted when the loan ends. |
 | `outbox` | Webhook deliveries Convex -> n8n (transactional outbox). |
 | `automationEvents` | What the automation did per loan, keyed by a unique `idempotencyKey`. Powers "Reminder sent 2 days ago". |
 | `auditLog` | Listing removals, trust changes, role grants, outbox retries, rejected signatures. |
@@ -49,7 +49,7 @@ Deployment env vars (`npx convex env set`): `CLERK_JWT_ISSUER_DOMAIN`, `LENDLOOP
 
 **tools**: `listPublic` (only `{ _id, name, category }`, newest first: no owner, no photos, no availability), `list({ category? })` (signed-in browse with availability today: `available`, `requested`, `on_loan` with `backOn`, `overdue` with `daysOverdue`), `get({ toolId })` (item page: photos, owner with their block, bookings as date ranges without names, the caller's own open loans), `create`, `update` (own only; photos dropped from the list are deleted), `remove` (own only; refused while an approved loan exists; open requests are declined and notified), `adminRemove({ toolId, reason? })` (admin; open requests cancelled and notified; audited).
 
-**loans**: `request({ toolId, startDate, endDate, note? })`, `approve({ loanId, handover? })` (`handover`: `{ spot, note?, time? }`, `spot` one of `library_steps`, `lake_loop_park`, `old_town_cafe`, `canal_boat_ramp`, `garden_gate`, `bayview_kiosk`, `my_place`; `my_place` needs a note of at most 140 characters, public spots take none, time at most 40), `decline`, `cancel`, `markReturned` (these three delete the handover), `get({ loanId })` (owner, borrower or admin; `handover` only for owner and borrower, admins get `hasHandover`), `myRequests` (with `handover`), `incoming` (pending requests on own tools with `conflict` and `expired` hints), `myListings` (own tools with approved loans incl. `handover`, pending count and latest automation activity per loan), `allLoans({ status? })` (admin; `hasHandover` only).
+**loans**: `request({ toolId, startDate, endDate, note? })`, `approve({ loanId, handover? })` (`handover`: `{ note, time? }`, free text; the note is trimmed and must be 1 to 140 characters, the time at most 40; the app always sends one), `decline`, `cancel`, `markReturned` (these three delete the handover), `get({ loanId })` (owner, borrower or admin; `handover` only for owner and borrower, admins get `hasHandover`), `myRequests` (with `handover`), `incoming` (pending requests on own tools with `conflict` and `expired` hints), `myListings` (own tools with approved loans incl. `handover`, pending count and latest automation activity per loan), `allLoans({ status? })` (admin; `hasHandover` only).
 
 **admin**: `setTrustedLender({ userId, trusted })` (audited), `members`, `automationHealth` (outbox counts, dead deliveries, delivery failures, workflow errors, reminder stats, rejected signatures), `auditLog`, `retryDelivery({ outboxId })` (dead -> pending, audited), internal `grantAdmin`, `revokeAdmin`.
 
@@ -64,7 +64,7 @@ Deployment env vars (`npx convex env set`): `CLERK_JWT_ISSUER_DOMAIN`, `LENDLOOP
 | Approve/decline only on own tools; cancel only own pending requests; mark returned only on own tools | `loans.*` |
 | No two approved loans of one tool overlap; approving declines other pending requests for overlapping days; expired requests can't be approved | `loans.approve` |
 | Read only loans you own or borrow (admins all) | `loans.get`, `myRequests`, `incoming`, `myListings`, `allLoans` |
-| Handover: set only by the owner when approving; read only by owner and borrower; deleted on return, decline, cancel; n8n gets only a public spot's name | `loans.approve`, `lib/views.ts` `handoverView`, `loans.ts` `setStatus`, `lib/outbox.ts` |
+| Handover: set only by the owner when approving; read only by owner and borrower; deleted on return, decline, cancel; never sent to n8n | `loans.approve`, `lib/views.ts` `handoverView`, `loans.ts` `setStatus`, `lib/outbox.ts` |
 | Onboarding only for your own row; block from the enum | `users.completeOnboarding` |
 | Rate limits per user and hour: 10 borrow requests, 20 new listings, 40 uploads | `convex/lib/rateLimits.ts` |
 | Field limits: name 2 to 60, description 500, bio 160 | `convex/lib/validators.ts` |
@@ -91,13 +91,12 @@ Every loan create or status change calls `enqueueLoanEvent` inside the same muta
 { "eventId": "uuid", "type": "loan.requested | loan.approved | loan.declined | loan.cancelled | loan.returned",
   "loanId": "...", "recipient": { "firstName": "Maya", "email": "maya@..." },
   "counterpart": { "firstName": "Sam" },
-  "tool": { "name": "Cordless drill" }, "dates": { "start": "2026-11-28", "end": "2026-11-30" },
-  "handover": { "spot": "Library steps" } }
+  "tool": { "name": "Cordless drill" }, "dates": { "start": "2026-11-28", "end": "2026-11-30" } }
 ```
 
 `counterpart` is the other person on the loan, by first name only: the borrower in mails to the owner (request, cancellation by the borrower), the owner in mails to the borrower (approved, declined, returned, cancellation by owner or admin). Never their e-mail, photo or anything else.
 
-`handover` appears only on `loan.approved` and only when the owner picked a public spot. "At my place", the note and the time are never sent; that approval mail only says the owner shared the details in the app.
+There is no `handover` field: the note and the time are never sent. The approval mail only says the owner shared the pickup details in the app.
 
 Recipient: `loan.requested` and `loan.cancelled` by the borrower go to the owner; approved, declined, returned and cancellations by owner or admin go to the borrower.
 
