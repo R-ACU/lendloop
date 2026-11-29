@@ -24,13 +24,20 @@ export default defineConfig({
     {
       name: "app",
       testMatch: /.*\.spec\.ts/,
-      testIgnore: /screens\.spec\.ts/,
+      testIgnore: /(screens|story)\.spec\.ts/,
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
       name: "screens",
       testMatch: /screens\.spec\.ts/,
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      // README "See both sides of a loan": stills and recordings into data/story/ (npm run story).
+      name: "story",
+      testMatch: /story\.spec\.ts/,
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"] },
     },

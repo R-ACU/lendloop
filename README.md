@@ -11,6 +11,7 @@ This is a take-home assignment. All people, tools and e-mail addresses in the se
 - [Problem](#problem)
 - [Screenshots](#screenshots)
 - [Flow](#flow)
+- [See both sides of a loan](#see-both-sides-of-a-loan)
 - [Quick start without Docker](#quick-start-without-docker)
 - [Quick start with Docker](#quick-start-with-docker)
 - [Environment variables](#environment-variables)
@@ -61,11 +62,27 @@ The n8n workflows, as exported in `n8n/workflows/`:
 3. Browse (`/browse`): every listed tool with today's availability (available, requested, on loan, overdue), filterable by category.
 4. Item page (`/tools/[id]`): photos, owner's first name and avatar, the owner's block as a text chip (never an address), booked date ranges (without names), a range picker to request a loan.
 5. Requesting creates a loan in status `pending` and shows a full-screen confirmation ("request sent."). In the same Convex transaction an outbox row is written and a delivery is scheduled. Convex POSTs a signed, minimal payload to the n8n "Request notification" workflow, which renders the owner's e-mail (mock: an HTML file in `data/mail-outbox/` plus a line in `data/notifications.log`) and writes `sent` back to Convex.
-6. Incoming (`/incoming`): the owner approves or declines. Approving asks where the tool changes hands: one of six public spots or "At my place" with a short note only that borrower sees, plus an optional time. Approving declines other pending requests for overlapping days. Each change notifies the borrower the same way.
+6. Incoming (`/incoming`): the owner approves or declines. Approving asks where the tool changes hands: one short free-text line ("Library on Main St, by the bikes", "Blue gate, 14 Palm St") that only that borrower sees, plus an optional time. Approving declines other pending requests for overlapping days. Each change notifies the borrower the same way.
 7. My listings (`/listings`): own tools, active loans, "mark returned", and the automation activity of each loan ("Notified 5 min ago", "Reminder sent 2 days ago").
-8. My requests (`/requests`): the borrower's requests, with cancel for pending ones, and for approved loans where to pick them up ("Pick up at Library steps · Sat 10 to 12"). The handover is deleted when the loan is returned, declined or cancelled.
+8. My requests (`/requests`): the borrower's requests, with cancel for pending ones, and for approved loans where to pick them up ("Pick up: Library on Main St, by the bike racks · Sat 10 to 12"). The handover is deleted when the loan is returned, declined or cancelled.
 9. Every day at 08:00 the n8n "Overdue reminders" workflow fetches overdue loans from a signed Convex endpoint, sends one reminder per loan and writes the status back. Running it twice on one day sends nothing the second time.
 10. Admin (`/admin`): all loans, remove any listing, Trusted Lender toggle, members, audit log and "Automation health" (outbox counts, dead deliveries with retry, delivery failures, workflow errors, rejected signatures).
+
+## See both sides of a loan
+
+A reviewer is either the lender or the borrower, never both. These pictures follow one loan through both accounts, taken from the running app (two Clerk test users; `npm run story`, needs ffmpeg). Only the borrower of that loan sees the note; it is deleted when the tool is back; n8n never receives it.
+
+![Walkthrough: Sam requests the hand truck, Alex approves with a free-text handover, Sam sees where to pick it up](docs/img/story-walkthrough.webp)
+
+| 1. Sam asks for Alex's hand truck | 2. Alex approves and writes where | 3. Alex's confirmation |
+| :---: | :---: | :---: |
+| ![The request sent popup](docs/img/story-1-request-sent.webp) | ![The approve sheet with the free-text handover](docs/img/story-2-approve-sheet.webp) | ![The approved popup](docs/img/story-3-approved.webp) |
+
+| 4. Sam's My requests | 5. Sam's e-mail from n8n | 6. After "Mark returned" |
+| :---: | :---: | :---: |
+| ![My requests: Pick up at the library, Sat 10 to 12](docs/img/story-4-pickup.webp) | ![The approval mail points to the app, no place in it](docs/img/story-5-email.webp) | ![My requests: returned, no handover left](docs/img/story-6-returned.webp) |
+
+After step 6 the note is also gone from the stored loan in Convex, checked by `e2e/handover.spec.ts` ("both sides: the borrower sees the free-text handover, and returning the tool deletes it").
 
 ## Quick start without Docker
 
@@ -221,7 +238,7 @@ Two roles: `user` (default) and `admin`. The role is a field on the Convex `user
 | Read only loans you own or borrow (others answer "not found") | `loans.get`, `loans.myRequests`, `loans.incoming`, `loans.myListings` | `tests/convex/authorization.test.ts` |
 | Other members never see an e-mail address | `lib/views.ts` `publicMember`, `users.profile` | `tests/convex/authorization.test.ts`, `tests/convex/ui-queries.test.ts` |
 | Location only as one of six blocks (enum), own profile only, never on the public page | `users.updateProfile`, `users.completeOnboarding`, `tools.get`, `tools.listPublic` | `tests/convex/authorization.test.ts`, `tests/convex/onboarding.test.ts` |
-| Handover set only by the owner when approving; read only by owner and borrower; deleted on return, decline, cancel; n8n gets only a public spot's name | `loans.approve`, `lib/views.ts` `handoverView`, `lib/outbox.ts` | `tests/convex/handover.test.ts` |
+| Handover set only by the owner when approving; read only by owner and borrower; deleted on return, decline, cancel; never sent to n8n | `loans.approve`, `lib/views.ts` `handoverView`, `lib/outbox.ts` | `tests/convex/handover.test.ts` |
 | Admin: remove any listing (soft delete, pending requests cancelled and notified, audited) | `tools.adminRemove` | `tests/convex/authorization.test.ts`, `tests/convex/outbox.test.ts` |
 | Admin: view all loans | `loans.allLoans` | `tests/convex/authorization.test.ts` |
 | Admin: set or unset Trusted Lender (audited) | `admin.setTrustedLender` | `tests/convex/authorization.test.ts` |
@@ -249,8 +266,8 @@ Every loan event and every overdue loan becomes a real HTML e-mail, rendered by 
 | :---: | :---: | :---: |
 | ![Request mail](docs/img/email-request.webp) | ![Approval mail](docs/img/email-approved.webp) | ![Overdue reminder](docs/img/email-overdue.webp) |
 
-- Each mail uses only the recipient's first name, the other person's first name, tool name, dates, days overdue and, on approvals at a public spot, the spot's name. No avatars, ratings, loan counts or notes: the backend does not send them, and a test checks every template placeholder against that list. All values are HTML-escaped.
-- There is no chat. The approval says "Pick up at Library steps" for a public spot, or "Sam shared the pickup details in the app" for a handover at the owner's place; the note never leaves Convex. Buttons only open the app, nothing is decided from a mail.
+- Each mail uses only the recipient's first name, the other person's first name, tool name, dates and days overdue. No avatars, ratings, loan counts, notes or places: the backend does not send them, and a test checks every template placeholder against that list. All values are HTML-escaped.
+- There is no chat. The approval always says "Sam shared the pickup details in the app"; the handover note never leaves Convex. Buttons only open the app, nothing is decided from a mail.
 - `npm run mail:preview` renders all seven templates (welcome, request, approved, declined, cancelled, returned, overdue) with invented data into [docs/emails/](docs/emails/) and `docs/img/email-*.webp`. The welcome mail exists only there: no event sends it yet.
 
 ## Security and data minimisation
@@ -262,14 +279,14 @@ Short version. Threats, file references and tests for each: [SECURITY.md](SECURI
 - HMAC-SHA256 in both directions, a separate secret per direction, 5 minute timestamp window, constant-time compare, signature over the exact raw bytes. Missing secret fails closed.
 - Secrets only in `.env.local` / `.env`, Convex env and n8n's encrypted credentials. The long-running n8n process gets no secret in its environment.
 - Public page: name and category only. No owner, no listing photos (a photo can show the inside of someone's home), no availability. The marketing photos around the list are the brand's own generated images.
-- Location is a coarse block of the neighbourhood (an enum of six), set by the member and shown as a word. Profiles have no address, street or coordinates. Where a tool changes hands is part of the loan: a public spot, or a short note for one borrower that is deleted when the loan ends.
+- Location is a coarse block of the neighbourhood (an enum of six), set by the member and shown as a word. Profiles have no address, street or coordinates. Where a tool changes hands is part of the loan: a short note the owner writes when approving, for one borrower, deleted when the loan ends.
 - Members see first name, avatar, bio and trust badge of others. Never an e-mail address.
-- n8n receives the recipient's first name and e-mail, the other person's first name, tool name and dates, and for approvals at a public spot its name. No notes, no handover note, no other e-mail address. The outbox copy drops the e-mail once delivered. Log lines mask the address. n8n keeps execution data for 72 hours.
+- n8n receives the recipient's first name and e-mail, the other person's first name, tool name and dates. No notes, nothing about the handover, no other e-mail address. The outbox copy drops the e-mail once delivered. Log lines mask the address. n8n keeps execution data for 72 hours.
 - Admin actions (listing removal, trust changes, role grants, delivery retries) and rejected signatures go to an audit log.
 
 ## Tests
 
-Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **347 tests in 16 files, all passing, about 2.2 s.**
+Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **348 tests in 16 files, all passing, about 2.2 s.**
 
 | File | Tests | What it covers |
 | :--- | ---: | :--- |
@@ -279,11 +296,11 @@ Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-mem
 | `tests/convex/http.test.ts` | 16 | Signature checks (wrong secret, tampered, stale, future, missing headers, wrong path, missing secret), overdue endpoint fields (owner by first name only), idempotent write-backs, workflow errors |
 | `tests/convex/files.test.ts` | 7 | Upload permissions, type and size, photo limit, foreign files, deletion on replace, profile |
 | `tests/convex/ui-queries.test.ts` | 8 | Activity feed and member history show first names only, removed listings hidden |
-| `tests/convex/handover.test.ts` | 7 | Only the owner sets a handover and only when approving, note rules, only owner and borrower read it (admins see only that there is one), deleted on return, decline, cancel and listing removal, n8n gets only a public spot's name |
+| `tests/convex/handover.test.ts` | 8 | Only the owner sets a handover and only when approving, the note is trimmed and 1 to 140 characters (time at most 40, no spot field), only owner and borrower read it (admins see only that there is one), deleted on return, decline, cancel and listing removal, no outbox payload carries anything about it |
 | `tests/convex/onboarding.test.ts` | 4 | Onboarding sets block, name and time for the caller only, enum and name length validated, signed-out refused, the chosen name survives the next sign-in |
 | `tests/convex/seed.test.ts` | 3 | Seed refuses without `ALLOW_SEED`, follows the loan rules, sends no webhooks |
 | `tests/n8n/workflows.test.ts` | 27 | Exported JSON: no secrets, hosts or paths, credential references, retries, error workflow set, schedule; runs the "Verify signature" code against valid, tampered, stale and malformed requests |
-| `tests/n8n/emails.test.ts` | 43 | E-mail templates: only allowed fields per mail, every value HTML-escaped, extra event fields never reach the mail, no "chat", spot vs "at my place", buttons only open the app, images exist and are small, dark mode keeps the mail light; the Code nodes in the workflows are current and render the same HTML |
+| `tests/n8n/emails.test.ts` | 43 | E-mail templates: only allowed fields per mail, every value HTML-escaped, extra event fields never reach the mail, no "chat", the approval never names a place, buttons only open the app, images exist and are small, dark mode keeps the mail light; the Code nodes in the workflows are current and render the same HTML |
 | `tests/unit/hmac.test.ts` | 7 | HMAC scheme, RFC 4231 known-answer vector, constant-time compare |
 | `tests/unit/dates.test.ts` | 3 | ISO date helpers, inclusive ranges, loan phases |
 | `tests/unit/secrets.test.ts` | 2 | No secret-looking strings in any file git tracks or would track; env files are ignored |
@@ -293,11 +310,12 @@ Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-mem
 
 - `e2e/public.spec.ts` (7 tests): public page shows only name and category of the newest tools (no owner, photo, availability or block), a category pill reveals that category, the FAQ keeps its icon in every state, sign-in button, app pages redirect signed-out visitors, dark mode, reduced motion.
 - `e2e/home.spec.ts` (2 tests): a signed-in member reaches the landing from the account menu and stays there; opening `/sign-in` while signed in lands in the app.
-- `e2e/flows.spec.ts` (9 tests): browse and filter, request with the success popup (focus inside, Escape, click outside, focus back), cancel, approve with a handover at the owner's place and decline, the note gone from Convex after "mark returned", add/edit/return/delete a listing with a photo, profile edit, admin screens.
+- `e2e/flows.spec.ts` (9 tests): browse and filter, request with the success popup (focus inside, Escape, click outside, focus back), cancel, approve with a free-text handover (required, at most 140 characters) and decline, the note gone from Convex after "mark returned", add/edit/return/delete a listing with a photo, profile edit, admin screens.
+- `e2e/handover.spec.ts` (1 test): both sides of one loan with two signed-in test users: the borrower asks, the owner approves with a free-text note, the borrower sees it in My requests and on the item page, after "mark returned" it is gone for the borrower and from the stored loan in Convex.
 - `e2e/onboarding.spec.ts` (1 test): the welcome shows for a member without `onboardedAt`, skip and Escape hide it for the session, it comes back next session, block and name complete it for good.
 - `e2e/navigation.spec.ts` (2 tests): every entry of the top navigation and of the phone tab bar opens its page, the sliding indicator ends on the active entry and keeps a gap to the edge of its pill group.
-- The signed-in specs need `CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAIL` (a Clerk dev test user, signed in with Clerk testing tokens, no password in the repo) plus the local Convex; `e2e/global.setup.ts` reseeds it and gives the test user Alex's data and the admin role. Without Clerk keys they are skipped.
-- Measured against the production build on port 3240 with a Clerk development instance: **22 passed** (21 tests plus the setup step, `npx playwright test --project=app`, about 2.2 min).
+- The signed-in specs need `CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAIL` (a Clerk dev test user, signed in with Clerk testing tokens, no password in the repo) plus the local Convex; `e2e/global.setup.ts` reseeds it, gives the test user Alex's data and the admin role, and gives a second Clerk test user (`sam+clerk_test@example.com`, created through the Clerk Backend API if missing) Sam's data. Without Clerk keys they are skipped.
+- Measured against the production build on port 3240 with a Clerk development instance: **23 passed** (22 tests plus the setup step, `npx playwright test --project=app`, about 2.7 min).
 
 **CI** (`.github/workflows/ci.yml`): job `app` runs lint, typecheck, `npm test` and `npm run build` with placeholder public env; job `compose-smoke` starts n8n with docker compose and random secrets and runs `n8n/ci-smoke.mjs`. Both jobs pass on GitHub Actions. E2E is not part of CI (it needs a Clerk test instance, see [docs/PRODUCTION.md](docs/PRODUCTION.md)).
 
@@ -331,7 +349,7 @@ src/
   proxy.ts              Clerk session and redirects (not authorization)
 tests/                  Vitest: convex/, n8n/, unit/
 e2e/                    Playwright specs
-scripts/                convex.mjs (local deployment), seed.mjs
+scripts/                convex.mjs (local deployment), seed.mjs, story-assets.mjs (README story images)
 seed/photos/            generated seed photos, WebP (credits: docs/CREDITS.md)
 docker-compose.yml      n8n (+ optional self-hosted Convex)
 docs/                   BACKEND.md, N8N.md, PRODUCTION.md, CREDITS.md, img/

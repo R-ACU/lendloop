@@ -14,6 +14,7 @@
     "seed": "node scripts/seed.mjs",
     "test:e2e": "playwright test --project=app",
     "screenshots": "playwright test --project=screens",
+    "story": "playwright test --project=story && node scripts/story-assets.mjs",
     "n8n": "node n8n/n8n.mjs",
     "n8n:smoke": "node n8n/ci-smoke.mjs",
     "mail:build": "node emails/build.mjs && node n8n/build-templates.mjs",
