@@ -56,7 +56,6 @@ const mail = renderEmail(e.type, {
   counterpart: e.counterpart,
   tool: e.tool,
   dates: e.dates,
-  handover: e.handover,
 }, MAIL_CONFIG, TEMPLATES);
 // eventId was checked as a UUID by "Verify signature", so it is safe as a file name.
 const file = e.eventId + '.html';

@@ -328,8 +328,9 @@ async function demo() {
   }
   if (!loanId) throw new Error("Could not create a loan request (conflicts or rate limit); run the demo again.");
   console.log(`  ${borrower.firstName} requests "${tool.name}" from ${owner.firstName}: loan ${loanId}`);
-  await convexRun("loans:approve", { loanId, handover: { spot: "library_steps" } }, identity(owner));
-  console.log(`  ${owner.firstName} approves it, pickup at the library steps`);
+  const HANDOVER_NOTE = "Library on Main St, by the bike racks";
+  await convexRun("loans:approve", { loanId, handover: { note: HANDOVER_NOTE, time: "Sat 10 to 12" } }, identity(owner));
+  console.log(`  ${owner.firstName} approves it with a pickup note (stays in Convex)`);
 
   const outboxRows = await waitFor(
     async () => {
@@ -362,7 +363,8 @@ async function demo() {
     html.length === 2 && named,
     outboxRows.map((r) => `${r.type} -> mail-outbox/${r.eventId.slice(0, 8)}....html`).join(", "),
   );
-  ok("The approval mail names the public pickup spot", html.some((h) => h.includes("Pick up at Library steps")));
+  ok("The approval mail points to the app for the pickup details", html.some((h) => h.includes("shared the pickup details in the app")));
+  ok("No mail contains the handover note or time", html.every((h) => !h.includes("Main St") && !h.includes("Sat 10 to 12")));
 
   const replay = await signedPost(`${CONVEX_SITE_URL}/n8n/notification-status`, { eventId: outboxRows[0].eventId, loanId, status: "sent" }, inbound);
   const after = (await convexData("automationEvents")).filter((e) => notifyKeys.includes(e.idempotencyKey));

@@ -25,7 +25,7 @@ const loanEvent = { recipient: { firstName: "Maya" }, counterpart: { firstName: 
 const EVENTS: Record<string, object> = {
   "user.welcome": { recipient: { firstName: "Maya" } },
   "loan.requested": loanEvent,
-  "loan.approved": { ...loanEvent, handover: { spot: "Library steps" } },
+  "loan.approved": loanEvent,
   "loan.declined": loanEvent,
   "loan.cancelled": loanEvent,
   "loan.returned": loanEvent,
@@ -36,7 +36,7 @@ const EVENTS: Record<string, object> = {
 const ALLOWED: Record<string, string[]> = {
   welcome: ["recipient.firstName"],
   request: ["recipient.firstName", "counterpart.firstName", "tool.name", "dates"],
-  approved: ["recipient.firstName", "counterpart.firstName", "tool.name", "dates", "handover.spot"],
+  approved: ["recipient.firstName", "counterpart.firstName", "tool.name", "dates"],
   declined: ["recipient.firstName", "counterpart.firstName", "tool.name", "dates"],
   cancelled: ["recipient.firstName", "counterpart.firstName", "tool.name", "dates"],
   returned: ["recipient.firstName", "counterpart.firstName", "tool.name", "dates"],
@@ -96,7 +96,6 @@ describe("rendering", () => {
         ...EVENTS[type],
         recipient: { firstName: evil },
         ...(type === "user.welcome" ? {} : { counterpart: { firstName: evil }, tool: { name: evil } }),
-        ...(type === "loan.approved" ? { handover: { spot: evil } } : {}),
       };
       const { html, subject } = render(type, event, { ...config, appUrl: 'https://x.example/"><script>' }, templates);
       expect(html, type).not.toContain("<script");
@@ -109,8 +108,8 @@ describe("rendering", () => {
   });
 
   test("a value cannot smuggle in template syntax", () => {
-    const { html } = render("loan.requested", { ...loanEvent, counterpart: { firstName: "{{app}}{{#spot}}x{{/spot}}" } }, config, templates);
-    expect(html).toContain("{{app}}{{#spot}}x{{/spot}}");
+    const { html } = render("loan.requested", { ...loanEvent, counterpart: { firstName: "{{app}}{{#tool}}x{{/tool}}" } }, config, templates);
+    expect(html).toContain("{{app}}{{#tool}}x{{/tool}}");
     expect(fillTemplate("{{a}}", { a: "{{b}}", b: "no" })).toBe("{{b}}");
   });
 
@@ -121,12 +120,13 @@ describe("rendering", () => {
       counterpart: { firstName: "Sam", email: "sam@lendloop.example", avatarUrl: "https://img.example/sam.png" },
       note: "Blue gate, 14 Palm St",
       handoverNote: "Code 1234",
+      handover: { note: "Library on Main St, by the bike racks", time: "Sat 10 to 12", spot: "Library steps" },
       loans: 14,
       rating: 4.9,
     };
     for (const type of Object.keys(EVENTS)) {
       const { html, text } = render(type, { ...EVENTS[type], ...leaky }, config, templates);
-      for (const secret of ["maya@", "sam@", "sam.png", "Blue gate", "1234", "4.9", "14 loans", "Trusted Lender with"]) {
+      for (const secret of ["maya@", "sam@", "sam.png", "Blue gate", "1234", "Main St", "Sat 10", "Library steps", "4.9", "14 loans", "Trusted Lender with"]) {
         expect(html + text, `${type}: ${secret}`).not.toContain(secret);
       }
     }
@@ -141,15 +141,14 @@ describe("rendering", () => {
     }
   });
 
-  test("approved: a public spot is named, 'at my place' only points to the app", () => {
-    const pub = render("loan.approved", EVENTS["loan.approved"], config, templates);
-    expect(pub.html).toContain("Pick up at Library steps");
-    expect(pub.html).not.toContain("shared the pickup details");
-    expect(pub.text).toContain("Pick up at Library steps.");
-    const home = render("loan.approved", loanEvent, config, templates);
-    expect(home.html).toContain("Sam shared the pickup details in the app.");
-    expect(home.html).not.toContain("Pick up at");
-    expect(home.text).toContain("Sam shared the pickup details in the app.");
+  test("approved: always points to the app for the pickup details, never names a place", () => {
+    const mail = render("loan.approved", EVENTS["loan.approved"], config, templates);
+    expect(mail.html).toContain("Sam shared the pickup details in the app.");
+    expect(mail.text).toContain("Sam shared the pickup details in the app.");
+    // Even a handover smuggled into the event changes nothing.
+    const leaky = render("loan.approved", { ...loanEvent, handover: { spot: "Library steps", note: "Blue gate" } }, config, templates);
+    expect(leaky.html).toBe(mail.html);
+    expect(leaky.html + leaky.text).not.toMatch(/Pick up at|Library steps|Blue gate/);
   });
 
   test("request: both buttons open the app, nothing is decided by a link in the mail", () => {

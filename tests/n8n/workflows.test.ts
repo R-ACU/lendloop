@@ -161,12 +161,11 @@ describe("Verify signature node", () => {
     expect(verify(body, { ts: "12a" })).toMatchObject({ ok: false, reason: "bad_timestamp" });
   });
 
-  test("passes on only the name of a public handover spot; anything else in it is dropped", () => {
-    const withSpot = verify(JSON.stringify({ ...event, handover: { spot: "Library steps", note: "Blue gate, 14 Palm St" } }));
-    expect(withSpot.ok).toBe(true);
-    expect(withSpot.event.handover).toEqual({ spot: "Library steps" });
-    expect(JSON.stringify(withSpot)).not.toContain("Blue gate");
-    expect(verify(JSON.stringify({ ...event, handover: { spot: "" } }))).toMatchObject({ status: 400, reason: "invalid_payload" });
+  test("passes on nothing about a handover, even if a sender adds one", () => {
+    const withHandover = verify(JSON.stringify({ ...event, handover: { spot: "Library steps", note: "Blue gate, 14 Palm St", time: "Sat 10 to 12" } }));
+    expect(withHandover.ok).toBe(true);
+    expect(withHandover.event).not.toHaveProperty("handover");
+    expect(JSON.stringify(withHandover)).not.toMatch(/Blue gate|Library steps|Sat 10|handover/);
   });
 
   test("passes on only the other person's first name", () => {

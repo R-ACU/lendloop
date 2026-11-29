@@ -65,7 +65,7 @@ const DISPLAY = {
   "h1-overdue": ["a quick note about your loan.", 46, FOREST, 470],
   "h2-overdue": ["life happens.", 38, CREAM, 440],
 };
-const ICONS = ["wrench", "map-pin", "smartphone", "badge-check"];
+const ICONS = ["wrench", "smartphone", "badge-check"];
 
 function lucide(name) {
   const src = readFileSync(join(ROOT, "node_modules", "lucide-react", "dist", "esm", "icons", `${name}.mjs`), "utf8");
@@ -367,7 +367,7 @@ ${photoTiles([["cordless-drill", "Power tools"], ["hedge-trimmer", "Garden"], ["
 ${spacer(28)}${infoBox("badge-check", "Trusted Lender", "Lend with care and the green badge follows.", SAGE2, FOREST, FOREST)}
 ${spacer(32)}${cta("List your first tool", "{{app}}/listings", "Lending is free. Always.")}`,
     h2: "h2-welcome",
-    closing: "Neighbours see your first name and your block in Palmetto Park. Pickup spots are set per loan in the app, never by e-mail.",
+    closing: "Neighbours see your first name and your block in Palmetto Park. Pickup details are set per loan in the app, never by e-mail.",
     photo: "fence-handoff",
     photoAlt: "A metal toolbox handed over a white picket fence",
     why: "You got this because you joined LendLoop with this address.",
@@ -388,7 +388,7 @@ ${spacer(30)}<table role="presentation" align="center" class="btnrow" style="bor
 <td style="padding:0 6px">${button("Decline", "{{app}}/incoming", false)}</td></tr></table>
 ${text("Both open LendLoop. Nothing is decided from this e-mail.", 13, MUTED, 400, "center", 19, 14)}`,
     h2: "h2-request",
-    closing: "{{other}} only sees your first name and your block. You pick the handover spot when you say yes.",
+    closing: "{{other}} only sees your first name and your block. You say where to hand it over when you say yes.",
     photo: "garage-shed",
     photoAlt: "A neighbour lifting a tent bag from a garage shelf with a boy helping",
     why: "You got this because {{other}} asked to borrow a tool you listed.",
@@ -403,7 +403,7 @@ ${text("Both open LendLoop. Nothing is decided from this e-mail.", 13, MUTED, 40
     sub: "{{other}} said yes. The {{tool}} is yours {{onRange}}.",
     card: `${toolRow("From {{other}}")}
 ${spacer(26)}${calendar()}
-${spacer(18)}{{#spot}}${infoBox("map-pin", "Pick up at {{spot}}", "A public spot. The rest is in the app.")}{{/spot}}{{^spot}}${infoBox("smartphone", "{{other}} shared the pickup details in the app.", "Only you and {{other}} can see them.")}{{/spot}}
+${spacer(18)}${infoBox("smartphone", "{{other}} shared the pickup details in the app.", "Only you and {{other}} can see them.")}
 ${spacer(32)}${cta("Open the loan", "{{app}}/requests")}`,
     h2: "h2-approved",
     closing: "Be on time, bring it back clean, and {{other}} will happily lend again.",

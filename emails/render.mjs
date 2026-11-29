@@ -7,8 +7,8 @@
  *
  * Templates know `{{field}}` (always HTML-escaped, there is no raw insertion), `{{#field}}...{{/field}}`
  * (only if the field is set) and `{{^field}}...{{/field}}` (only if it is not). Every field is derived
- * from the few values the backend sends: first names, tool name, dates, days overdue and, on
- * approvals at a public spot, the spot's name. See FIELD_SOURCES.
+ * from the few values the backend sends: first names, tool name, dates and days overdue. Nothing
+ * about the handover: where a tool changes hands is only in the app. See FIELD_SOURCES.
  */
 // <render>
 const MAIL_TEMPLATE_FOR = {
@@ -37,7 +37,6 @@ const FIELD_SOURCES = {
   ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].flatMap((i) => ["sel", "r", "dow", "num"].map((k) => [`c${i}${k}`, "dates"]))),
   due: "dates.end",
   overdue: "daysOverdue",
-  spot: "handover.spot",
   app: "config",
   assets: "config",
   font: "config",
@@ -101,7 +100,7 @@ function calendarFields(s, e) {
 /**
  * The template fields for one message. `event` has the shape n8n passes on:
  * { recipient: { firstName }, counterpart?: { firstName }, tool?: { name }, dates?: { start?, end? },
- *   daysOverdue?, handover?: { spot } }. Anything else on it is ignored.
+ *   daysOverdue? }. Anything else on it is ignored.
  */
 function mailFields(event, config = {}) {
   const fields = {
@@ -128,7 +127,6 @@ function mailFields(event, config = {}) {
   }
   if (e !== null) fields.due = formatDay(e);
   if (Number.isInteger(event?.daysOverdue) && event.daysOverdue > 0) fields.overdue = plural(event.daysOverdue, "day");
-  if (event?.handover?.spot) fields.spot = event.handover.spot;
   return fields;
 }
 
@@ -150,7 +148,7 @@ const MAIL_TEXT = {
   request: (f) => [`${f.other} wants to borrow your ${f.tool}`, `Hi ${f.name}, ${f.other} would like to borrow your ${f.tool} (${f.range}). Open LendLoop to approve or decline.`],
   approved: (f) => [
     `${f.other} said yes to the ${f.tool}`,
-    `Hi ${f.name}, good news: ${f.other} said yes. The ${f.tool} is yours ${f.onRange}. ${f.spot ? `Pick up at ${f.spot}.` : `${f.other} shared the pickup details in the app.`}`,
+    `Hi ${f.name}, good news: ${f.other} said yes. The ${f.tool} is yours ${f.onRange}. ${f.other} shared the pickup details in the app.`,
   ],
   declined: (f) => [`${f.other} can't lend the ${f.tool} this time`, `Hi ${f.name}, ${f.other} can't lend the ${f.tool} ${f.onRange}. Plenty more tools are waiting in Palmetto Park.`],
   cancelled: (f) => [`Loan cancelled: ${f.tool}`, `Hi ${f.name}, the ${f.tool} loan with ${f.other} (${f.range}) is cancelled. Nothing else to do.`],

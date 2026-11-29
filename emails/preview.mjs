@@ -35,8 +35,7 @@ const dates = { start: "2026-12-04", end: "2026-12-06" };
 const SAMPLES = [
   ["welcome", "user.welcome", { recipient: { firstName: "Maya" } }],
   ["request", "loan.requested", { recipient: { firstName: "Sam" }, counterpart: { firstName: "Maya" }, tool: { name: "Pressure washer" }, dates }],
-  ["approved", "loan.approved", { recipient: { firstName: "Maya" }, counterpart: { firstName: "Sam" }, tool: { name: "Pressure washer" }, dates, handover: { spot: "Library steps" } }],
-  ["approved-my-place", "loan.approved", { recipient: { firstName: "Maya" }, counterpart: { firstName: "Sam" }, tool: { name: "Pressure washer" }, dates }],
+  ["approved", "loan.approved", { recipient: { firstName: "Maya" }, counterpart: { firstName: "Sam" }, tool: { name: "Pressure washer" }, dates }],
   ["declined", "loan.declined", { recipient: { firstName: "Jonas" }, counterpart: { firstName: "Priya" }, tool: { name: "Hedge trimmer" }, dates: { start: "2026-12-05", end: "2026-12-06" } }],
   ["cancelled", "loan.cancelled", { recipient: { firstName: "Alex" }, counterpart: { firstName: "Lea" }, tool: { name: "Camping tent" }, dates: { start: "2026-12-11", end: "2026-12-13" } }],
   ["returned", "loan.returned", { recipient: { firstName: "Lea" }, counterpart: { firstName: "Alex" }, tool: { name: "Cordless drill" }, dates: { start: "2026-11-24", end: "2026-11-26" } }],
@@ -60,7 +59,6 @@ if (!process.argv.includes("--no-shots")) {
   try {
     const page = await browser.newPage({ viewport: { width: 640, height: 900 }, deviceScaleFactor: 1, colorScheme: "light" });
     for (const [file, path] of files) {
-      if (file === "approved-my-place") continue;
       await page.goto(pathToFileURL(path).href);
       await page.waitForLoadState("networkidle");
       await page.evaluate(() => document.fonts.ready);
