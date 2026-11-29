@@ -132,8 +132,10 @@ npm run n8n -- convex-env   # in another terminal: sets N8N_REQUEST_WEBHOOK_URL 
 **5. App (terminal 3)**
 
 ```bash
-npm run dev                 # http://localhost:3240
+npm run build && npm start  # http://127.0.0.1:3240
 ```
+
+Use the production build for the signed-in app: during testing, Clerk's sign-in did not load reliably under `npm run dev` with a development instance. `npm run dev` is fine for the public page.
 
 Sign in once in the browser, then give your account the demo data and the admin role:
 
@@ -364,7 +366,7 @@ docs/                   BACKEND.md, N8N.md, PRODUCTION.md, CREDITS.md, img/
 - Upload type checks trust the content type Convex stored for the upload; files are not sniffed. Uploads that are never attached are not cleaned up.
 - The Docker path was not run by the author (no Docker on the machine); only the CI smoke job covers it.
 - Lists are capped (200 tools, 500 loans for admins) and not paginated.
-- No CSP or extra security headers are configured in `next.config.ts`.
+- No Content Security Policy or HSTS yet. `next.config.ts` sets `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`; a CSP needs a tuned allowlist for Clerk and Convex (see docs/PRODUCTION.md).
 - What I would change for production: [docs/PRODUCTION.md](docs/PRODUCTION.md).
 
 ## License

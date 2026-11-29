@@ -142,6 +142,6 @@ Why LendLoop is built the way it is. Each entry: the decision, the reason, and w
 
 ## How the code was written
 
-Fluence allows LLM use for this assignment. The code, tests and documentation were written with AI coding agents (Claude Code) under my direction. I set the architecture, the security rules and the build specification, reviewed the results, and asked for changes where something was wrong or unclear. Every rule in the README's "Roles and rules" table has a test, and the test suite (203 Vitest tests) and the n8n end-to-end demo are how I verified the agents' work, not their own claims.
+Fluence allows LLM use for this assignment. The code, tests and documentation were written with AI coding agents (Claude Code) under my direction. I set the architecture, the security rules and the build specification, reviewed the results, and asked for changes where something was wrong or unclear. Every rule in the README's "Roles and rules" table has a test, and the test suite (348 Vitest tests and 22 Playwright browser tests) and the n8n end-to-end demo are how I verified the agents' work, not their own claims.
 
 What the agents were not allowed to do: invent data about real people (all seed data is fictional), put secrets in code or exported workflows, add any bypass of sign-in or authorization, or report numbers that were not measured.
