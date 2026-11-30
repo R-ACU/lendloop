@@ -29,7 +29,7 @@ export type SuccessInfo = {
 export function SuccessOverlay({ info: current, onClose }: { info: SuccessInfo | null; onClose: () => void }) {
   const info = useLastValue(current);
   return (
-    <Sheet open={current !== null} onClose={onClose} label={info?.title.replace(/\.$/, "") ?? "Done"} className="ok-sheet" panelClassName="ok">
+    <Sheet open={current !== null} onClose={onClose} label={info?.title.replace(/\.$/, "") ?? "Done"} className="ok-sheet" panelClassName="ok-panel">
       {info ? (
         <>
           <svg className="ok-check" viewBox="0 0 120 120" aria-hidden>

@@ -1640,7 +1640,7 @@ dialog.sheet::backdrop { background: transparent; }
 .sheet-panel:focus { outline: none; }
 
 /* success overlay: lime disc springs in, the check is drawn, the rest rises */
-.ok { width: 460px; padding: 36px 26px 26px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ok-panel { width: 460px; padding: 36px 26px 26px; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .ok-check { width: 108px; height: 108px; flex: none; overflow: visible; }
 .ok-disc { fill: var(--lime); transform-origin: 60px 60px; }
 .ok-tick { fill: none; stroke: var(--on-lime); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
@@ -1659,11 +1659,11 @@ dialog.sheet::backdrop { background: transparent; }
 /* a pickup time never breaks in the middle ("Sat 10 / to 12") */
 .ok-item small .when, .pickup .when { white-space: nowrap; }
 .ok-actions { margin-top: 16px; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.sheet.in .ok > :not(.ok-check) { animation: ok-rise 0.42s var(--ease) backwards; }
-.sheet.in .ok > .ok-title { animation-delay: 0.22s; }
-.sheet.in .ok > .ok-line { animation-delay: 0.28s; }
-.sheet.in .ok > .ok-item { animation-delay: 0.34s; }
-.sheet.in .ok > .ok-actions { animation-delay: 0.4s; }
+.sheet.in .ok-panel > :not(.ok-check) { animation: ok-rise 0.42s var(--ease) backwards; }
+.sheet.in .ok-panel > .ok-title { animation-delay: 0.22s; }
+.sheet.in .ok-panel > .ok-line { animation-delay: 0.28s; }
+.sheet.in .ok-panel > .ok-item { animation-delay: 0.34s; }
+.sheet.in .ok-panel > .ok-actions { animation-delay: 0.4s; }
 @keyframes ok-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* radio cards (blocks): the native radio stays for keyboard and screen readers */
@@ -1746,7 +1746,7 @@ dialog.sheet::backdrop { background: transparent; }
 .onb-foot .grow { flex: 1; }
 @media (max-width: 760px) {
   dialog.sheet { padding: 12px; }
-  .ok { padding: 30px 18px 18px; }
+  .ok-panel { padding: 30px 18px 18px; }
   .ok-title { font-size: 40px; }
   .ok-actions, .hand-actions { grid-template-columns: 1fr; }
   .ok-actions .btn-primary, .hand-actions .btn-primary { order: -1; }
