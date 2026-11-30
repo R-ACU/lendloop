@@ -25,20 +25,25 @@ for (const account of accounts) {
   });
 }
 
-test("demo access fits a phone in dark mode", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2 });
-  const page = await context.newPage();
-  await setMode(page, "dark");
-  await page.goto("/sign-in");
-  const box = page.getByRole("region", { name: "Demo access" });
-  await expect(box).toBeVisible();
-  const buttons = box.getByRole("button");
-  await expect(buttons).toHaveCount(accounts.length);
-  for (const button of await buttons.all()) {
-    const rect = (await button.boundingBox())!;
-    expect(rect.x).toBeGreaterThanOrEqual(0);
-    expect(rect.x + rect.width).toBeLessThanOrEqual(360);
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  await context.close();
-});
+for (const [width, height, mode] of [[390, 844, "dark"], [360, 740, "light"], [1440, 900, "light"], [1440, 900, "dark"]] as const) {
+  test(`demo access fits ${width} px in ${mode} mode, names and roles in full`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    await setMode(page, mode);
+    await page.goto("/sign-in");
+    const box = page.getByRole("region", { name: "Demo access" });
+    await expect(box).toBeVisible();
+    const buttons = box.getByRole("button");
+    await expect(buttons).toHaveCount(accounts.length);
+    for (const button of await buttons.all()) {
+      const rect = (await button.boundingBox())!;
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(width);
+    }
+    // No ellipsis: "lender, admin" was cut to "lender, ad…" in two columns.
+    const cut = await box.locator(".demo-who b, .demo-who span").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+    expect(cut).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await context.close();
+  });
+}

@@ -42,29 +42,32 @@ const PEOPLE: Person[] = [
   { key: "tom", firstName: "Tom", trusted: true, accent: "indigo", area: "canal_side", bio: "Two left hands, one pressure washer.", cover: "driveway", joinedDaysAgo: 600 },
   { key: "lea", firstName: "Lea", trusted: false, accent: "teal", area: "bayview", bio: "New to Palmetto Park, borrowing my way in.", cover: "leaves", joinedDaysAgo: 120 },
   { key: "sam", firstName: "Sam", trusted: false, accent: "blue", area: "canal_side", bio: "Movie nights on the lanai.", cover: "palms", joinedDaysAgo: 200 },
+  // Joined two days ago, no photo and nothing listed yet: what a newcomer looks like.
+  { key: "noor", firstName: "Noor", trusted: false, accent: "green", area: "lake_loop", bio: "Just moved in. Plants, bikes and board games.", joinedDaysAgo: 2 },
 ];
 
-type ToolSeed = { key: string; owner: string; name: string; category: Category; condition: Condition; description: string; photos: string[] };
+/** `listedDaysAgo`: after the owner joined and before the first request for it (seed test). */
+type ToolSeed = { key: string; owner: string; name: string; category: Category; condition: Condition; description: string; photos: string[]; listedDaysAgo: number };
 
 const TOOLS: ToolSeed[] = [
-  { key: "tent", owner: "maya", name: "4-person tent", category: "camping_outdoor", condition: "good", description: "Sleeps four, two doors, up in ten minutes. Dried and packed after every trip.", photos: ["camping-tent", "camping-tent-2"] },
-  { key: "drill", owner: "maya", name: "Cordless drill", category: "power_tools", condition: "good", description: "18 V drill driver with two batteries and a 30-piece bit set.", photos: ["cordless-drill"] },
-  { key: "mixer", owner: "maya", name: "Stand mixer", category: "kitchen", condition: "like_new", description: "4.8 L tilt-head mixer with whisk, dough hook and flat beater.", photos: ["stand-mixer"] },
-  { key: "stove", owner: "maya", name: "Camping stove", category: "camping_outdoor", condition: "good", description: "Single-burner gas stove with carry case. Cartridges not included.", photos: ["camping-stove"] },
-  { key: "socket", owner: "jonas", name: "Socket set", category: "hand_tools", condition: "good", description: "Metric sockets, ratchet and extension in a sturdy case. 40 pieces.", photos: ["socket-set"] },
-  { key: "hedge", owner: "jonas", name: "Hedge trimmer", category: "garden", condition: "like_new", description: "Cordless 36 V trimmer, 55 cm blade. Charged and ready.", photos: ["hedge-trimmer", "hedge-trimmer-2"] },
-  { key: "washer", owner: "tom", name: "Pressure washer", category: "cleaning", condition: "good", description: "130 bar with patio cleaner and an 8 m hose.", photos: ["pressure-washer", "pressure-washer-2"] },
-  { key: "blower", owner: "tom", name: "Leaf blower", category: "garden", condition: "fair", description: "Backpack blower for palm fronds and driveway sand. Ear defenders included.", photos: ["leaf-blower"] },
-  { key: "carpet", owner: "lea", name: "Carpet cleaner", category: "cleaning", condition: "fair", description: "Spray-and-suck cleaner for carpets and sofas. Shampoo for one room.", photos: ["carpet-cleaner"] },
-  { key: "party", owner: "priya", name: "Party tent", category: "party_events", condition: "good", description: "3 x 6 m gazebo with side walls. Four people to set up.", photos: ["party-tent", "party-tent-2"] },
-  { key: "projector", owner: "sam", name: "Projector", category: "electronics", condition: "good", description: "Full HD projector with HDMI cable and a pull-down screen.", photos: ["projector"] },
-  { key: "saw", owner: "alex", name: "Circular saw", category: "power_tools", condition: "fair", description: "165 mm blade, fresh last month. Guide rail included.", photos: ["circular-saw"] },
-  { key: "ladder", owner: "alex", name: "Extension ladder", category: "ladders_access", condition: "worn", description: "3-part aluminium ladder, reaches 7.8 m. Two people to carry.", photos: ["extension-ladder", "extension-ladder-2"] },
-  { key: "pasta", owner: "alex", name: "Pasta machine", category: "kitchen", condition: "good", description: "Hand-crank roller with two cutters and a table clamp.", photos: ["pasta-machine"] },
-  { key: "barrow", owner: "alex", name: "Wheelbarrow", category: "garden", condition: "fair", description: "Steel tub, 90 litres, new tyre.", photos: ["wheelbarrow"] },
-  { key: "truck", owner: "alex", name: "Hand truck", category: "moving_transport", condition: "like_new", description: "Folding hand truck, 150 kg. Pneumatic wheels for stairs.", photos: ["hand-truck"] },
-  { key: "paddle", owner: "lea", name: "Paddleboard", category: "sports", condition: "good", description: "Inflatable 3.2 m board with pump, paddle and leash. Fits in a hatchback.", photos: ["paddleboard"] },
-  { key: "trailer", owner: "lea", name: "Kids bike trailer", category: "kids_baby", condition: "like_new", description: "Two-seat trailer with rain cover. Hitch fits most bikes.", photos: ["kids-bike-trailer"] },
+  { key: "tent", owner: "maya", name: "4-person tent", category: "camping_outdoor", condition: "good", description: "Sleeps four, two doors, up in ten minutes. Dried and packed after every trip.", photos: ["camping-tent", "camping-tent-2"], listedDaysAgo: 96 },
+  { key: "drill", owner: "maya", name: "Cordless drill", category: "power_tools", condition: "good", description: "18 V drill driver with two batteries and a 30-piece bit set.", photos: ["cordless-drill"], listedDaysAgo: 150 },
+  { key: "mixer", owner: "maya", name: "Stand mixer", category: "kitchen", condition: "like_new", description: "4.8 L tilt-head mixer with whisk, dough hook and flat beater.", photos: ["stand-mixer"], listedDaysAgo: 61 },
+  { key: "stove", owner: "maya", name: "Camping stove", category: "camping_outdoor", condition: "good", description: "Single-burner gas stove with carry case. Cartridges not included.", photos: ["camping-stove"], listedDaysAgo: 40 },
+  { key: "socket", owner: "jonas", name: "Socket set", category: "hand_tools", condition: "good", description: "Metric sockets, ratchet and extension in a sturdy case. 40 pieces.", photos: ["socket-set"], listedDaysAgo: 75 },
+  { key: "hedge", owner: "jonas", name: "Hedge trimmer", category: "garden", condition: "like_new", description: "Cordless 36 V trimmer, 55 cm blade. Charged and ready.", photos: ["hedge-trimmer", "hedge-trimmer-2"], listedDaysAgo: 9 },
+  { key: "washer", owner: "tom", name: "Pressure washer", category: "cleaning", condition: "good", description: "130 bar with patio cleaner and an 8 m hose.", photos: ["pressure-washer", "pressure-washer-2"], listedDaysAgo: 88 },
+  { key: "blower", owner: "tom", name: "Leaf blower", category: "garden", condition: "fair", description: "Backpack blower for palm fronds and driveway sand. Ear defenders included.", photos: ["leaf-blower"], listedDaysAgo: 33 },
+  { key: "carpet", owner: "lea", name: "Carpet cleaner", category: "cleaning", condition: "fair", description: "Spray-and-suck cleaner for carpets and sofas. Shampoo for one room.", photos: ["carpet-cleaner"], listedDaysAgo: 47 },
+  { key: "party", owner: "priya", name: "Party tent", category: "party_events", condition: "good", description: "3 x 6 m gazebo with side walls. Four people to set up.", photos: ["party-tent", "party-tent-2"], listedDaysAgo: 130 },
+  { key: "projector", owner: "sam", name: "Projector", category: "electronics", condition: "good", description: "Full HD projector with HDMI cable and a pull-down screen.", photos: ["projector"], listedDaysAgo: 64 },
+  { key: "saw", owner: "alex", name: "Circular saw", category: "power_tools", condition: "fair", description: "165 mm blade, fresh last month. Guide rail included.", photos: ["circular-saw"], listedDaysAgo: 110 },
+  { key: "ladder", owner: "alex", name: "Extension ladder", category: "ladders_access", condition: "worn", description: "3-part aluminium ladder, reaches 7.8 m. Two people to carry.", photos: ["extension-ladder", "extension-ladder-2"], listedDaysAgo: 200 },
+  { key: "pasta", owner: "alex", name: "Pasta machine", category: "kitchen", condition: "good", description: "Hand-crank roller with two cutters and a table clamp.", photos: ["pasta-machine"], listedDaysAgo: 27 },
+  { key: "barrow", owner: "alex", name: "Wheelbarrow", category: "garden", condition: "fair", description: "Steel tub, 90 litres, new tyre.", photos: ["wheelbarrow"], listedDaysAgo: 54 },
+  { key: "truck", owner: "alex", name: "Hand truck", category: "moving_transport", condition: "like_new", description: "Folding hand truck, 150 kg. Pneumatic wheels for stairs.", photos: ["hand-truck"], listedDaysAgo: 13 },
+  { key: "paddle", owner: "lea", name: "Paddleboard", category: "sports", condition: "good", description: "Inflatable 3.2 m board with pump, paddle and leash. Fits in a hatchback.", photos: ["paddleboard"], listedDaysAgo: 1 },
+  { key: "trailer", owner: "lea", name: "Kids bike trailer", category: "kids_baby", condition: "like_new", description: "Two-seat trailer with rain cover. Hitch fits most bikes.", photos: ["kids-bike-trailer"], listedDaysAgo: 19 },
 ];
 
 /** Offsets in days relative to today. `reminders` = days ago a reminder was sent. */
@@ -80,6 +83,8 @@ type LoanSeed = {
   failedFirstDelivery?: boolean;
   /** Where the owner said they'd hand it over (approved loans only; ended loans have none). */
   handover?: Handover;
+  /** Returned loans: days ago the owner marked it returned (default: half a day after the end). */
+  returnedDaysAgo?: number;
 };
 
 const LOANS: LoanSeed[] = [
@@ -91,13 +96,18 @@ const LOANS: LoanSeed[] = [
   { tool: "socket", borrower: "tom", start: -20, end: -18, status: "returned", requestedDaysAgo: 22 },
   { tool: "hedge", borrower: "sam", start: 2, end: 4, status: "pending", requestedDaysAgo: 0, note: "The front hedge has gone wild." },
   { tool: "washer", borrower: "lea", start: -12, end: -11, status: "declined", requestedDaysAgo: 14 },
+  // Sam, the borrower persona of the live demo: came back late once (reminder), is late now, picks up from Alex.
+  { tool: "washer", borrower: "sam", start: -8, end: -4, status: "returned", requestedDaysAgo: 11, note: "Patio before the barbecue.", reminders: [3], returnedDaysAgo: 3 },
+  { tool: "carpet", borrower: "sam", start: -6, end: -2, status: "approved", requestedDaysAgo: 8, note: "Popcorn on the rug after movie night.", reminders: [1, 0] },
+  { tool: "barrow", borrower: "sam", start: -1, end: 3, status: "approved", requestedDaysAgo: 3, note: "Moving soil for the new raised beds.", handover: { note: "Old Town community garden, back gate", time: "Fri after 5 pm" } },
+  { tool: "projector", borrower: "priya", start: 4, end: 5, status: "pending", requestedDaysAgo: 0, note: "Outdoor movie for the street party." },
   { tool: "blower", borrower: "priya", start: 1, end: 3, status: "pending", requestedDaysAgo: 1, failedFirstDelivery: true },
   { tool: "carpet", borrower: "jonas", start: -8, end: -7, status: "cancelled", requestedDaysAgo: 11 },
   { tool: "projector", borrower: "maya", start: -15, end: -14, status: "returned", requestedDaysAgo: 18 },
   { tool: "saw", borrower: "priya", start: -7, end: -2, status: "approved", requestedDaysAgo: 12, reminders: [1, 0] },
   { tool: "ladder", borrower: "jonas", start: -1, end: 4, status: "approved", requestedDaysAgo: 5, handover: { note: "Side gate, the ladder leans on the shed.", time: "Mon after 5 pm" } },
   { tool: "pasta", borrower: "maya", start: 3, end: 5, status: "pending", requestedDaysAgo: 0, note: "Ravioli night for eight." },
-  { tool: "barrow", borrower: "tom", start: 1, end: 2, status: "pending", requestedDaysAgo: 1 },
+  { tool: "barrow", borrower: "tom", start: 5, end: 6, status: "pending", requestedDaysAgo: 1 },
   { tool: "truck", borrower: "lea", start: 6, end: 7, status: "pending", requestedDaysAgo: 0, note: "Moving a sofa to the lanai." },
   { tool: "ladder", borrower: "sam", start: 9, end: 10, status: "pending", requestedDaysAgo: 1, note: "Gutters, before the rain." },
   { tool: "party", borrower: "alex", start: -40, end: -38, status: "returned", requestedDaysAgo: 45 },
@@ -196,6 +206,7 @@ async function seedData(ctx: MutationCtx, photos: Record<string, Id<"_storage">>
       condition: seed.condition,
       description: seed.description,
       photoIds,
+      listedAt: now - seed.listedDaysAgo * DAY - ((tools.size * 5) % 11) * 3_600_000,
     });
     for (const id of photoIds) await claim(ctx, id, ownerId, `tool:${toolId}`);
     tools.set(seed.key, (await ctx.db.get(toolId))!);
@@ -207,6 +218,12 @@ async function seedData(ctx: MutationCtx, photos: Record<string, Id<"_storage">>
     const tool = tools.get(seed.tool)!;
     const requestedAt = now - seed.requestedDaysAgo * DAY - 3 * 3_600_000;
     const decidedAt = seed.status === "pending" ? undefined : requestedAt + 5 * 3_600_000;
+    const returnedAt =
+      seed.status !== "returned"
+        ? undefined
+        : seed.returnedDaysAgo !== undefined
+          ? now - seed.returnedDaysAgo * DAY + 5 * 3_600_000
+          : now + (seed.end + 1) * DAY - DAY / 2;
     const loanId = await ctx.db.insert("loans", {
       toolId: tool._id,
       ownerId: tool.ownerId,
@@ -217,14 +234,14 @@ async function seedData(ctx: MutationCtx, photos: Record<string, Id<"_storage">>
       status: seed.status,
       requestedAt,
       decidedAt,
-      returnedAt: seed.status === "returned" ? now + (seed.end + 1) * DAY - DAY / 2 : undefined,
+      returnedAt,
       handover: seed.status === "approved" ? seed.handover : undefined,
     });
     loanCount++;
 
     // Automation history as n8n would have written it back.
     for (const [index, type] of EVENT_FOR[seed.status].entries()) {
-      const at = index === 0 ? requestedAt + 60_000 : (decidedAt ?? requestedAt) + index * 60_000;
+      const at = (type === "loan.requested" ? requestedAt : type === "loan.returned" ? returnedAt! : decidedAt!) + 60_000;
       const eventId = crypto.randomUUID();
       if (index === 0 && seed.failedFirstDelivery) {
         await ctx.db.insert("automationEvents", {
@@ -303,7 +320,8 @@ async function attachPersona(ctx: MutationCtx, me: Doc<"users">, seedUser: Doc<"
   await ctx.db.patch(me._id, {
     bio: me.bio ?? seedUser.bio,
     area: me.area ?? seedUser.area,
-    onboardedAt: me.onboardedAt ?? Date.now(),
+    // The persona's join date, so a reset does not show the demo accounts as "joined just now".
+    onboardedAt: me.onboardedAt ?? seedUser.onboardedAt ?? Date.now(),
     avatarId: me.avatarId ?? seedUser.avatarId,
     coverId: me.coverId ?? seedUser.coverId,
   });

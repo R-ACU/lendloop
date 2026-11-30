@@ -126,7 +126,7 @@ npm run convex -- env set CLERK_JWT_ISSUER_DOMAIN https://<your-app>.clerk.accou
 npm run convex -- env set LENDLOOP_OUTBOUND_SECRET <outbound hex>
 npm run convex -- env set LENDLOOP_INBOUND_SECRET <inbound hex>
 npm run convex -- env set ALLOW_SEED true
-npm run seed       # invented neighbourhood: 7 neighbours, their tools with photos, loans in every state
+npm run seed       # invented neighbourhood: 8 neighbours, their tools with photos, loans in every state
 ```
 
 **4. n8n (terminal 2)**

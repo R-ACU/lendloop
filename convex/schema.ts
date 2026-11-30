@@ -50,6 +50,8 @@ export default defineSchema({
     photoIds: v.array(v.id("_storage")),
     removedAt: v.optional(v.number()),
     removedBy: v.optional(v.id("users")),
+    /** When it was listed; only the seed sets it (its tools were listed weeks ago). Else `_creationTime`. */
+    listedAt: v.optional(v.number()),
   })
     .index("by_owner", ["ownerId"])
     .index("by_category", ["category"]),

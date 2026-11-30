@@ -74,7 +74,7 @@ export const members = adminQuery({
           role: user.role,
           trustedLender: user.trustedLender,
           toolCount: tools.filter((tool) => tool.removedAt === undefined).length,
-          memberSince: user._creationTime,
+          memberSince: Math.min(user._creationTime, user.onboardedAt ?? Infinity),
         };
       }),
     );

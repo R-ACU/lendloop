@@ -67,7 +67,7 @@ export const me = query({
       area: user.area ?? null,
       avatarUrl: await fileUrl(ctx, user.avatarId),
       coverUrl: await fileUrl(ctx, user.coverId),
-      memberSince: user._creationTime,
+      memberSince: Math.min(user._creationTime, user.onboardedAt ?? Infinity),
       onboardedAt: user.onboardedAt ?? null,
     };
   },
@@ -111,7 +111,8 @@ export const profile = userQuery({
       trustedLender: member.trustedLender,
       avatarUrl: await fileUrl(ctx, member.avatarId),
       coverUrl: await fileUrl(ctx, member.coverId),
-      memberSince: member._creationTime,
+      // Seed neighbours joined before their row was written (onboardedAt is backdated).
+      memberSince: Math.min(member._creationTime, member.onboardedAt ?? Infinity),
       isMe: member._id === ctx.user._id,
       counts: {
         listed: tools.length,

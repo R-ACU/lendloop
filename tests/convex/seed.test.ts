@@ -22,7 +22,7 @@ test("seed data follows the loan rules and sends no webhooks", async () => {
   const t = setup();
   vi.stubEnv("ALLOW_SEED", "true");
   const counts = await t.mutation(internal.seed.run, {});
-  expect(counts).toMatchObject({ users: 7, tools: 18 });
+  expect(counts).toMatchObject({ users: 8, tools: 18 });
   expect(await errorCode(t.mutation(internal.seed.run, {}))).toBe("CONFLICT");
 
   const loans = await t.run(async (ctx) => await ctx.db.query("loans").collect());
@@ -34,8 +34,96 @@ test("seed data follows the loan rules and sends no webhooks", async () => {
     }
   }
   expect(new Set(loans.map((l) => l.status))).toEqual(new Set(["pending", "approved", "declined", "cancelled", "returned"]));
-  expect(await t.query(internal.n8n.overdueLoans, {})).toHaveLength(2);
+  expect(await t.query(internal.n8n.overdueLoans, {})).toHaveLength(3);
   expect(await t.run(async (ctx) => (await ctx.db.query("outbox").collect()).length)).toBe(0);
+});
+
+test("seed history is in order: joined, then listed, then requested, decided and returned", async () => {
+  const t = setup();
+  vi.stubEnv("ALLOW_SEED", "true");
+  await t.mutation(internal.seed.run, {});
+  const now = Date.now();
+  const { users, tools, loans, events } = await t.run(async (ctx) => ({
+    users: await ctx.db.query("users").collect(),
+    tools: await ctx.db.query("tools").collect(),
+    loans: await ctx.db.query("loans").collect(),
+    events: await ctx.db.query("automationEvents").collect(),
+  }));
+  const joined = new Map(users.map((u) => [u._id, u.onboardedAt!]));
+  const tool = new Map(tools.map((x) => [x._id, x]));
+  for (const x of tools) {
+    expect(x.listedAt).toBeLessThan(now);
+    expect(x.listedAt).toBeGreaterThan(joined.get(x.ownerId)!);
+  }
+  // Listings spread over weeks, not all "listed 1m".
+  const listedDaysAgo = tools.map((x) => (now - x.listedAt!) / 86_400_000);
+  expect(Math.max(...listedDaysAgo)).toBeGreaterThan(60);
+  expect(new Set(listedDaysAgo.map(Math.round)).size).toBeGreaterThan(12);
+  for (const loan of loans) {
+    expect(loan.requestedAt).toBeGreaterThan(tool.get(loan.toolId)!.listedAt!);
+    expect(loan.requestedAt).toBeGreaterThan(joined.get(loan.borrowerId)!);
+    if (loan.decidedAt) expect(loan.decidedAt).toBeGreaterThan(loan.requestedAt);
+    if (loan.returnedAt) expect(loan.returnedAt).toBeGreaterThan(loan.decidedAt!);
+    for (const at of [loan.requestedAt, loan.decidedAt, loan.returnedAt]) if (at) expect(at).toBeLessThan(now);
+    // Handover only on approved loans; ended loans have none.
+    if (loan.status !== "approved") expect(loan.handover).toBeUndefined();
+    for (const event of events.filter((e) => e.loanId === loan._id)) {
+      expect(event.createdAt).toBeGreaterThan(loan.requestedAt);
+      expect(event.createdAt).toBeLessThanOrEqual(now);
+      if (event.detail === "loan.returned") expect(event.createdAt).toBeGreaterThan(loan.returnedAt!);
+    }
+  }
+  // Profiles never hold a place: bios are free of every handover note and time.
+  const notes = loans.flatMap((l) => (l.handover ? [l.handover.note] : []));
+  for (const u of users) for (const note of notes) expect(JSON.stringify(u)).not.toContain(note);
+});
+
+describe("demo personas after a reset", () => {
+  async function personas() {
+    const t = setup();
+    vi.stubEnv("ALLOW_SEED", "true");
+    vi.stubEnv("DEMO_RESET", "true");
+    vi.stubEnv("DEMO_ACCOUNTS", "alex=remo@lendloop.example,sam=kim@lendloop.example");
+    const alex = await member(t, "Remo");
+    const sam = await member(t, "Kim");
+    await t.mutation(internal.admin.grantAdmin, { userId: alex.id });
+    expect(await t.mutation(internal.seed.nightly, {})).toMatchObject({ attached: { alex: true, sam: true } });
+    return { t, alex, sam };
+  }
+
+  test("Sam borrows from Alex with a pickup note, waits on a request, is late once and came back late once", async () => {
+    const { sam } = await personas();
+    const requests = await sam.as.query(api.loans.myRequests, {});
+    const fromAlex = requests.find((r) => r.owner?.firstName === "Alex" && r.status === "approved" && r.phase === "active")!;
+    expect(fromAlex.handover).toMatchObject({ note: expect.any(String), time: expect.any(String) });
+    expect(requests.some((r) => r.status === "pending" && r.owner?.firstName !== "Alex")).toBe(true);
+    expect(requests.filter((r) => r.phase === "overdue")).toHaveLength(1);
+    const returned = requests.find((r) => r.status === "returned")!;
+    expect(returned.activity.map((a) => a.kind)).toEqual(expect.arrayContaining(["overdue_reminder", "request_notification"]));
+    expect((await sam.as.query(api.users.me, {}))!.onboardedAt).toBeLessThan(Date.now() - 100 * 86_400_000);
+  });
+
+  test("Alex has requests to decide (one from Sam), tools out (one with Sam) and borrows himself", async () => {
+    const { alex } = await personas();
+    const incoming = await alex.as.query(api.loans.incoming, {});
+    expect(incoming.length).toBeGreaterThanOrEqual(2);
+    expect(incoming.some((r) => r.borrower?.firstName === "Sam")).toBe(true);
+    const out = (await alex.as.query(api.loans.myListings, {})).flatMap((x) => x.loans.filter((l) => l.phase === "active" || l.phase === "overdue"));
+    expect(out.length).toBeGreaterThanOrEqual(2);
+    expect(out.find((l) => l.borrower?.firstName === "Sam")?.handover?.note).toBeTruthy();
+    expect((await alex.as.query(api.loans.myRequests, {})).some((r) => r.status === "approved" && r.phase === "active")).toBe(true);
+  });
+
+  test("Around you mixes lending, returns, listings and a new neighbour over the past days", async () => {
+    const { sam } = await personas();
+    const feed = await sam.as.query(api.loans.recentActivity, {});
+    const top = feed.slice(0, 4);
+    expect(new Set(top.map((e) => e.kind))).toEqual(new Set(["lent", "returned", "listed", "joined"]));
+    const hoursAgo = feed.map((e) => (Date.now() - e.at) / 3_600_000);
+    expect(Math.min(...hoursAgo)).toBeGreaterThan(12);
+    expect(Math.max(...hoursAgo)).toBeGreaterThan(48);
+    expect(feed.find((e) => e.kind === "joined")).toMatchObject({ actor: { firstName: "Noor" }, tool: null });
+  });
 });
 
 test("attachMe hands Alex's tools and loans to the signed-in account", async () => {
@@ -53,7 +141,7 @@ test("attachMe hands Alex's tools and loans to the signed-in account", async () 
   expect(await errorCode(t.mutation(internal.seed.attachMe, {}))).toBe("NOT_FOUND");
 
   const cleared = await t.mutation(internal.seed.reset, {});
-  expect(cleared.seedUsers).toBe(6);
+  expect(cleared.seedUsers).toBe(7);
   expect(await me.as.query(api.users.me, {})).not.toBeNull();
 });
 
@@ -82,7 +170,7 @@ describe("nightly demo reset", () => {
 
     vi.stubEnv("DEMO_RESET", "true");
     vi.stubEnv("ALLOW_SEED", "true");
-    expect(await t.mutation(internal.seed.nightly, {})).toMatchObject({ users: 7, tools: 18, loans });
+    expect(await t.mutation(internal.seed.nightly, {})).toMatchObject({ users: 8, tools: 18, loans });
   });
 
   test("reseeds with the stored photos and hands the personas back to the demo accounts", async () => {
@@ -109,7 +197,7 @@ describe("nightly demo reset", () => {
     vi.stubEnv("DEMO_RESET", "true");
     vi.stubEnv("DEMO_ACCOUNTS", "alex=remo@lendloop.example, sam=KIM@lendloop.example");
     const result = await t.mutation(internal.seed.nightly, {});
-    expect(result).toMatchObject({ users: 7, tools: 18, photos: 4, attached: { alex: true, sam: true } });
+    expect(result).toMatchObject({ users: 8, tools: 18, photos: 4, attached: { alex: true, sam: true } });
 
     const me = (await alex.as.query(api.users.me, {}))!;
     expect(me).toMatchObject({ firstName: "Alex", role: "admin", accent: "teal", bio: "Weekend woodworker. Ask me about the saw.", area: "old_town" });
@@ -136,7 +224,7 @@ describe("nightly demo reset", () => {
     vi.stubEnv("ALLOW_SEED", "true");
     vi.stubEnv("DEMO_RESET", "true");
     vi.stubEnv("DEMO_ACCOUNTS", "alex=nobody@lendloop.example,mallory=x@lendloop.example");
-    expect(await t.mutation(internal.seed.nightly, {})).toMatchObject({ users: 7, attached: { alex: false } });
+    expect(await t.mutation(internal.seed.nightly, {})).toMatchObject({ users: 8, attached: { alex: false } });
   });
 
   test("seed:reset deletes the stored seed photos as well", async () => {

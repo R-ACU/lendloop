@@ -405,7 +405,7 @@ export const recentlyDecided = userQuery({
 export const recentActivity = userQuery({
   args: {},
   handler: async (ctx) => {
-    type Entry = { kind: "lent" | "returned" | "listed"; at: number; toolId: Id<"tools">; actorId: Id<"users">; otherId: Id<"users"> | null };
+    type Entry = { kind: "lent" | "returned" | "listed" | "joined"; at: number; toolId: Id<"tools"> | null; actorId: Id<"users">; otherId: Id<"users"> | null };
     const entries: Entry[] = [];
     for (const loan of await ctx.db.query("loans").order("desc").take(80)) {
       if ((loan.status === "approved" || loan.status === "returned") && loan.decidedAt !== undefined) {
@@ -416,26 +416,30 @@ export const recentActivity = userQuery({
       }
     }
     for (const tool of await ctx.db.query("tools").order("desc").take(20)) {
-      entries.push({ kind: "listed", at: tool._creationTime, toolId: tool._id, actorId: tool.ownerId, otherId: null });
+      entries.push({ kind: "listed", at: tool.listedAt ?? tool._creationTime, toolId: tool._id, actorId: tool.ownerId, otherId: null });
+    }
+    // New neighbours, once they finished the first-run flow (first name and photo only, as above).
+    for (const user of await ctx.db.query("users").order("desc").take(50)) {
+      if (user.onboardedAt !== undefined) entries.push({ kind: "joined", at: user.onboardedAt, toolId: null, actorId: user._id, otherId: null });
     }
     entries.sort((a, b) => b.at - a.at);
 
     const out = [];
     for (const entry of entries) {
       if (out.length >= 6) break;
-      const tool = await ctx.db.get(entry.toolId);
-      if (!tool || tool.removedAt !== undefined) continue;
+      const tool = entry.toolId ? await ctx.db.get(entry.toolId) : null;
+      if (entry.toolId && (!tool || tool.removedAt !== undefined)) continue;
       const actor = await publicMember(ctx, entry.actorId);
       const other = entry.otherId ? await publicMember(ctx, entry.otherId) : null;
       if (!actor || (entry.otherId && !other)) continue;
       out.push({
-        key: `${entry.kind}:${entry.toolId}:${entry.at}`,
+        key: `${entry.kind}:${entry.toolId ?? entry.actorId}:${entry.at}`,
         kind: entry.kind,
         at: entry.at,
         actor,
         other,
         isMe: { actor: entry.actorId === ctx.user._id, other: entry.otherId === ctx.user._id },
-        tool: await toolSummary(ctx, tool),
+        tool: tool && (await toolSummary(ctx, tool)),
       });
     }
     return out;

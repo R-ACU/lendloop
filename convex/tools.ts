@@ -75,7 +75,7 @@ export const get = userQuery({
       category: tool.category,
       condition: tool.condition,
       description: tool.description,
-      listedAt: tool._creationTime,
+      listedAt: tool.listedAt ?? tool._creationTime,
       photos: await Promise.all(
         tool.photoIds.map(async (id) => ({ url: await fileUrl(ctx, id), ...(isMine ? { storageId: id } : {}) })),
       ),

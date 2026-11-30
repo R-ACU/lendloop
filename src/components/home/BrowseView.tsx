@@ -15,6 +15,7 @@ import {
   Search,
   SlidersHorizontal,
   Trees,
+  UserPlus,
   Wind,
   X,
 } from "lucide-react";
@@ -266,16 +267,20 @@ function AroundYou() {
           feed.slice(0, 4).map((entry, i) => {
             const actor = entry.isMe.actor ? "You" : entry.actor.firstName;
             const other = entry.other ? (entry.isMe.other ? "you" : entry.other.firstName) : null;
-            const what = entry.tool.name.toLowerCase();
+            const tool = entry.tool;
+            const what = tool?.name.toLowerCase() ?? "";
+            const href = tool ? `/tools/${tool._id}` : `/members/${entry.actor._id}`;
             return (
-              <Rise as={Link} key={entry.key} href={`/tools/${entry.tool._id}`} className="act" delay={150 + i * 50}>
+              <Rise as={Link} key={entry.key} href={href} className="act" delay={150 + i * 50}>
                 <span className="pair">
                   <Avatar member={entry.actor} size="md" alt="" />
                   {entry.other ? <Avatar member={entry.other} size="md" alt="" /> : null}
                 </span>
                 <span className="tx">
                   <b>{actor}</b>{" "}
-                  {entry.kind === "listed" ? (
+                  {entry.kind === "joined" ? (
+                    <>joined the loop</>
+                  ) : entry.kind === "listed" ? (
                     <>listed a {what}</>
                   ) : entry.kind === "lent" ? (
                     <>
@@ -287,7 +292,15 @@ function AroundYou() {
                     </>
                   )}
                 </span>
-                <Thumb url={entry.tool.photoUrl} name={entry.tool.name} cat={entry.tool.category} size="sm" />
+                {tool ? (
+                  <Thumb url={tool.photoUrl} name={tool.name} cat={tool.category} size="sm" />
+                ) : (
+                  <span className="thumb sm" aria-hidden>
+                    <span className="ph-empty">
+                      <UserPlus className="lucide" />
+                    </span>
+                  </span>
+                )}
                 <time dateTime={new Date(entry.at).toISOString()}>{ageShort(entry.at, now)}</time>
               </Rise>
             );

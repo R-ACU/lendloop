@@ -127,7 +127,7 @@ test("story: both sides of one loan, light desktop", async ({ browser }) => {
   const nowCard = sam.page.locator(".card.now");
   await record(sam, "sam", async () => {
     await glide(sam.page, sam.page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Requests" }));
-    await expect(nowCard.getByTestId("pickup")).toContainText(`Pick up: ${NOTE} · ${TIME}`);
+    await expect(nowCard.getByTestId("pickup").filter({ hasText: NOTE })).toContainText(`Pick up: ${NOTE} · ${TIME}`);
     await sam.page.waitForTimeout(2200);
   });
   await sam.page.mouse.move(-10, -10);
@@ -141,7 +141,7 @@ test("story: both sides of one loan, light desktop", async ({ browser }) => {
   const row = sam.page.locator(".row").filter({ hasText: TOOL });
   await expect(row).toContainText("Returned");
   await expect(row.locator(".spot-chip")).toHaveCount(0);
-  await expect(nowCard.getByTestId("pickup")).toHaveCount(0);
+  await expect(nowCard.getByTestId("pickup").filter({ hasText: NOTE })).toHaveCount(0);
   await sam.page.waitForTimeout(900);
   await still(row.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' card ')][1]"), "6-returned");
 

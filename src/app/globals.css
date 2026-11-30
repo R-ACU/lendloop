@@ -1210,7 +1210,8 @@ main.wrap { padding-bottom: 120px; }
 .demo-head .icirc .lucide { width: 18px; height: 18px; }
 .demo-head h2 { font-size: 16px; line-height: 1.2; }
 .demo-head p { margin: 1px 0 0; font-size: 13px; color: var(--muted); }
-.demo-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+/* One account per row: name and role stay readable on every width (two columns cut "lender, admin"). */
+.demo-btns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .demo-btn { height: 52px; border: 0; border-radius: 999px; padding: 0 8px 0 10px; background: var(--card); color: var(--text); display: flex; align-items: center; gap: 10px; cursor: pointer; text-align: left; font: inherit; min-width: 0;
   transition: background-color 0.2s var(--ease), transform 0.16s var(--ease); }
 .demo-btn:hover:not(:disabled) { background: var(--hover); }
@@ -1228,7 +1229,6 @@ main.wrap { padding-bottom: 120px; }
 .demo-go .lucide { width: 16px; height: 16px; }
 .demo-btn:hover:not(:disabled) .demo-go { transform: translateX(2px); }
 .demo-access .err { margin: 0; }
-@media (max-width: 380px) { .demo-btns { grid-template-columns: minmax(0, 1fr); } }
 
 /* ------------------------------------------------------------------ item page */
 .back { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 6px; border: 0; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); cursor: pointer; font-weight: 500;
