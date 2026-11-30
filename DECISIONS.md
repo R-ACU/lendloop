@@ -140,6 +140,14 @@ Why LendLoop is built the way it is. Each entry: the decision, the reason, and w
 
 **Cost.** Local data only. Production would use a Convex cloud deployment (docs/PRODUCTION.md).
 
+## Live demo: one-click demo access, self-hosted Convex
+
+**Decision.** The public demo signs reviewers in with two buttons on the sign-in page. Each runs Clerk's normal email-code sign-in for a Clerk test address (`+clerk_test@`, fixed code on development instances). The box appears only when the host sets `DEMO_LOGIN_ACCOUNTS`, and only for test addresses with a development key (`src/lib/demoLogin.ts`). The demo's Convex backend is the open-source self-hosted backend on a small VPS, next to n8n; a Convex cron (`convex/crons.ts`) resets the data every night when the deployment has `DEMO_RESET=true`.
+
+**Why.** Reviewers should not have to create an account or copy a code, and the app must not get an auth shortcut: the demo session is an ordinary Clerk session and Convex checks its token like any other. Self-hosting keeps the demo free and next to n8n; the functions, CLI commands and tests are the same as for Convex Cloud.
+
+**Cost.** Anyone can sign in as the demo admin and change things until the next reset. The VPS has no backups or redundancy, which is fine for invented data that resets nightly. A real deployment needs a Clerk production instance and Convex Cloud or a hardened self-hosted setup (docs/PRODUCTION.md).
+
 ## How the code was written
 
 Fluence allows LLM use for this assignment. The code, tests and documentation were written with AI coding agents (Claude Code) under my direction. I set the architecture, the security rules and the build specification, reviewed the results, and asked for changes where something was wrong or unclear. Every rule in the README's "Roles and rules" table has a test, and the test suite (348 Vitest tests and 22 Playwright browser tests) and the n8n end-to-end demo are how I verified the agents' work, not their own claims.

@@ -8,7 +8,7 @@ All data and every rule live in Convex functions under `convex/`. The UI only mi
 | :--- | :--- |
 | `npm run convex` | `convex dev` against an anonymous **local** deployment (no Convex account), API on port 3250, HTTP actions on 3251. Writes `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local`. |
 | `npm run convex -- env set NAME value` | Set a deployment env var (any other CLI command works the same way). |
-| `npm run seed` | Upload `seed/photos/**` to Convex storage and run `seed:run` (needs `ALLOW_SEED=true`). `-- --reset` clears seeded data first. |
+| `npm run seed` | Upload `seed/photos/**` to Convex storage and run `seed:run` (needs `ALLOW_SEED=true`). `-- --reset` clears seeded data first; `-- --env-file .env.live` seeds another deployment (deploy key or self-hosted credentials in that file). |
 | `npx convex run seed:attachMe` | After your first sign-in: you take over the demo persona Alex (his tools, loans, bio, avatar). |
 | `npx convex run admin:grantAdmin '{"email":"you@example.com"}'` | Make an account admin. Roles can only be changed this way. |
 | `npm test` | Vitest + convex-test (in-memory Convex), no running backend needed. |
@@ -115,7 +115,7 @@ Responses: `200 { ok, duplicate }`, `400` invalid body, `401` bad signature, `40
 
 ## Seed
 
-`convex/seed.ts`, refuses unless `ALLOW_SEED=true`. Seven invented neighbours in Palmetto Park, a fictional Florida neighbourhood (Alex, Maya, Jonas, Priya, Tom, Lea, Sam; e-mails on `lendloop.example`, tokens `seed|<name>` that can never match a Clerk issuer), 18 tools with generated photos, loans in every state relative to today (2 overdue, 3 active, 1 upcoming, 6 pending, 4 returned, 1 declined, 1 cancelled; approved ones with a handover, two of them at the owner's place) and the automation history n8n would have written. Seeding sends no webhooks. `seed:attachMe` gives the signed-in account Alex's role (and marks it onboarded); `seed:resetOnboarding({ email })` clears `onboardedAt` of a real account so the welcome shows again (e2e); `seed:reset` removes seeded data and their files. Photo credits: `docs/CREDITS.md`.
+`convex/seed.ts`, refuses unless `ALLOW_SEED=true`. Seven invented neighbours in Palmetto Park, a fictional Florida neighbourhood (Alex, Maya, Jonas, Priya, Tom, Lea, Sam; e-mails on `lendloop.example`, tokens `seed|<name>` that can never match a Clerk issuer), 18 tools with generated photos, loans in every state relative to today (2 overdue, 3 active, 1 upcoming, 6 pending, 4 returned, 1 declined, 1 cancelled; approved ones with a handover, two of them at the owner's place) and the automation history n8n would have written. Seeding sends no webhooks. `seed:attachMe` gives the signed-in account Alex's role (and marks it onboarded); `seed:resetOnboarding({ email })` clears `onboardedAt` of a real account so the welcome shows again (e2e); `seed:reset` removes seeded data and their files. `seed:nightly` (cron `demo reset`, daily 04:20 UTC, `convex/crons.ts`) resets the live demo: it returns at once unless `DEMO_RESET` and `ALLOW_SEED` are both `true`, then clears the board, reseeds it with the photos `npm run seed` stored (table `seedPhotos`, never deleted by a replace or removal) and gives the accounts in `DEMO_ACCOUNTS` their personas back (name, accent, trust, bio, block, photos, tools and loans; the role stays). Photo credits: `docs/CREDITS.md`.
 
 ## Tests
 

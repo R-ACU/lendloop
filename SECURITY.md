@@ -181,10 +181,11 @@ The test counts and file names refer to `npm test` (Vitest + `convex-test`). See
 - **Admin scope.** Admins can read every loan including notes. There is no second admin tier and no four-eyes rule for removals.
 - **No Content Security Policy or HSTS yet.** `next.config.ts` sets `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy` and hides `X-Powered-By`. A CSP needs a tuned allowlist for Clerk and Convex (see docs/PRODUCTION.md); HSTS belongs to the hosting edge.
 - **E-mail as admin lookup.** `admin:grantAdmin` by e-mail takes the first matching row; e-mails are not unique in the schema. Use `userId` when in doubt.
+- **Public demo accounts.** On the live demo anyone can sign in as Alex (admin) or Sam with one click. That is on purpose: the box exists only with `DEMO_LOGIN_ACCOUNTS` and only for Clerk test addresses with a development key (`src/lib/demoLogin.ts`, `tests/unit/demoLogin.test.ts`); a Clerk production instance has no test code, so it can never open a real account. The nightly reset (`seed:nightly`, `tests/convex/seed.test.ts`) puts back what visitors changed.
 - **Not run against a live attacker.** No penetration test, no load test.
 
 Production changes for these limits: [docs/PRODUCTION.md](docs/PRODUCTION.md).
 
 ## Reporting
 
-This is a take-home project without a production deployment. Please report issues through the repository's issue tracker.
+This is a take-home project without a production deployment; the live demo holds only invented data. Please report issues through the repository's issue tracker.

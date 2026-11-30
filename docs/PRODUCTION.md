@@ -4,7 +4,7 @@ LendLoop runs locally for review. This is what I would change before real neighb
 
 ## Hosting and configuration
 
-- **Convex cloud production deployment.** `npx convex deploy` to a prod deployment, with env set there: `CLERK_JWT_ISSUER_DOMAIN` (production Clerk), both signing secrets, `N8N_REQUEST_WEBHOOK_URL` (HTTPS). `ALLOW_SEED` never set on prod, so every `seed:*` function refuses. Separate dev and preview deployments, deploy keys only in CI secrets.
+- **Convex cloud production deployment.** `npx convex deploy` to a prod deployment, with env set there: `CLERK_JWT_ISSUER_DOMAIN` (production Clerk), both signing secrets, `N8N_REQUEST_WEBHOOK_URL` (HTTPS). `ALLOW_SEED` and `DEMO_RESET` never set on prod, so every `seed:*` function refuses and the nightly demo reset does nothing. (The live demo runs on a self-hosted backend with both set, see DECISIONS.md.) Separate dev and preview deployments, deploy keys only in CI secrets.
 - **Clerk production instance** on the real domain, with its own keys and the Convex integration activated there. Decide sign-in methods and require a verified e-mail, since notifications depend on it.
 - **Next.js** on a host with HTTPS (Vercel or similar), production env only in the host's secret store.
 

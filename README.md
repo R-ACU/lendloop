@@ -8,12 +8,20 @@ LendLoop is a neighbourhood tool-lending board. Neighbours list tools they are w
 
 This is a take-home assignment. All people, tools and e-mail addresses in the seed data are invented (`*.lendloop.example`).
 
+## Live demo
+
+**[lendloop-live.vercel.app](https://lendloop-live.vercel.app)**: on the sign-in page, "Demo access" signs you in with one click as Alex (lender and admin) or Sam (borrower), through Clerk's normal sign-in with two Clerk test accounts. All data is invented and resets every night.
+
+The live demo runs on Vercel, with a self-hosted Convex backend and n8n on a small VPS. The code is the same as for Convex Cloud ([Deploying](#deploying)).
+
+- [Live demo](#live-demo)
 - [Problem](#problem)
 - [Screenshots](#screenshots)
 - [Flow](#flow)
 - [See both sides of a loan](#see-both-sides-of-a-loan)
 - [Quick start without Docker](#quick-start-without-docker)
 - [Quick start with Docker](#quick-start-with-docker)
+- [Deploying](#deploying)
 - [Environment variables](#environment-variables)
 - [Architecture](#architecture)
 - [Roles and rules](#roles-and-rules)
@@ -165,6 +173,18 @@ npm run convex -- env set N8N_REQUEST_WEBHOOK_URL http://127.0.0.1:5700/webhook/
 
 Honest status: the author's machine has no Docker. The compose path is checked by the CI job `compose-smoke` (n8n only, see `.github/workflows/ci.yml`); the full round trip with Convex was verified on the npx path only.
 
+## Deploying
+
+This is how the [live demo](#live-demo) is deployed. The same commands work with a Convex Cloud deploy key.
+
+1. Put the deployment's credentials in a gitignored `.env.live`: `CONVEX_DEPLOY_KEY=prod:...` (Convex Cloud) or `CONVEX_SELF_HOSTED_URL` plus `CONVEX_SELF_HOSTED_ADMIN_KEY` (self-hosted backend).
+2. Functions: `npx convex deploy --env-file .env.live`.
+3. Convex env, each with `npx convex env set --env-file .env.live <NAME> <value>`: `CLERK_JWT_ISSUER_DOMAIN`, both signing secrets (generated fresh), `N8N_REQUEST_WEBHOOK_URL` (the public HTTPS webhook); for a demo also `ALLOW_SEED=true`, `DEMO_RESET=true` and `DEMO_ACCOUNTS`.
+4. Data: `npm run seed -- --env-file .env.live` uploads the 37 photos and seeds the board. The nightly reset reuses these photos.
+5. Sign in once with each demo account, then `npm run convex -- run seed:nightly --env-file .env.live` (gives them Alex and Sam) and `npm run convex -- run admin:grantAdmin '{"email":"alex+clerk_test@example.com"}' --env-file .env.live`.
+6. n8n: `node n8n/n8n.mjs setup` with `N8N_BIN` set to the n8n binary (the same path as in Docker), the two secrets in the environment of that one command only, and `WEBHOOK_URL` and `LENDLOOP_CONVEX_SITE_URL` set to the public HTTPS addresses for the n8n service itself.
+7. Next.js host: the Clerk keys, `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` and, for the demo, `DEMO_LOGIN_ACCOUNTS`.
+
 ## Environment variables
 
 | Variable | Lives in | Purpose |
@@ -176,6 +196,8 @@ Honest status: the author's machine has no Docker. The compose path is checked b
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex env | The only token issuer Convex trusts. |
 | `N8N_REQUEST_WEBHOOK_URL` | Convex env (set by `npm run n8n -- convex-env`) | Where `outbox.deliver` posts loan events. |
 | `ALLOW_SEED` | Convex env, dev only | `true` enables `seed:*`; without it every seed function refuses. |
+| `DEMO_RESET`, `DEMO_ACCOUNTS` | Convex env, live demo only | `DEMO_RESET=true` (together with `ALLOW_SEED=true`) turns on the nightly reset (cron 04:20 UTC, `seed:nightly`). `DEMO_ACCOUNTS=alex=<e-mail>,sam=<e-mail>` names the accounts that get Alex and Sam back each night. |
+| `DEMO_LOGIN_ACCOUNTS` | Next.js host env at build time, live demo only | Shows "Demo access" on the sign-in page, `Name\|role\|address;...`. Only Clerk test addresses (`+clerk_test@`) with a development key; anything else keeps the box off. |
 | `N8N_DELIVERY_TIMEOUT_MS` | Convex env, optional | Webhook timeout, default 10000, clamped to 1000 to 30000. |
 | `LENDLOOP_CONVEX_SITE_URL` | `.env` or n8n process env, optional | Convex site URL as n8n sees it. Not a secret; the only `$env` value the workflows read. |
 | `GENERIC_TIMEZONE`, `N8N_LOCAL_PORT` | `.env` or shell, optional | n8n time zone for the 08:00 schedule (default Europe/Berlin), n8n port (default 5700). |
@@ -288,7 +310,7 @@ Short version. Threats, file references and tests for each: [SECURITY.md](SECURI
 
 ## Tests
 
-Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **348 tests in 16 files, all passing, about 2.2 s.**
+Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-memory Convex, no running backend needed): **356 tests in 17 files, all passing, about 2.6 s.**
 
 | File | Tests | What it covers |
 | :--- | ---: | :--- |
@@ -300,9 +322,10 @@ Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-mem
 | `tests/convex/ui-queries.test.ts` | 8 | Activity feed and member history show first names only, removed listings hidden |
 | `tests/convex/handover.test.ts` | 8 | Only the owner sets a handover and only when approving, the note is trimmed and 1 to 140 characters (time at most 40, no spot field), only owner and borrower read it (admins see only that there is one), deleted on return, decline, cancel and listing removal, no outbox payload carries anything about it |
 | `tests/convex/onboarding.test.ts` | 4 | Onboarding sets block, name and time for the caller only, enum and name length validated, signed-out refused, the chosen name survives the next sign-in |
-| `tests/convex/seed.test.ts` | 3 | Seed refuses without `ALLOW_SEED`, follows the loan rules, sends no webhooks |
+| `tests/convex/seed.test.ts` | 7 | Seed refuses without `ALLOW_SEED`, follows the loan rules, sends no webhooks; the nightly reset does nothing unless `DEMO_RESET` and `ALLOW_SEED` are both set, reseeds with the stored photos, gives the demo accounts Alex and Sam back (role kept, a visitor's name, bio and photos gone), keeps seed photos through edits, skips accounts that never signed in |
 | `tests/n8n/workflows.test.ts` | 27 | Exported JSON: no secrets, hosts or paths, credential references, retries, error workflow set, schedule; runs the "Verify signature" code against valid, tampered, stale and malformed requests |
 | `tests/n8n/emails.test.ts` | 43 | E-mail templates: only allowed fields per mail, every value HTML-escaped, extra event fields never reach the mail, no "chat", the approval never names a place, buttons only open the app, images exist and are small, dark mode keeps the mail light; the Code nodes in the workflows are current and render the same HTML |
+| `tests/unit/demoLogin.test.ts` | 4 | "Demo access" is off by default, only for Clerk test addresses with a development key, off on any malformed entry |
 | `tests/unit/hmac.test.ts` | 7 | HMAC scheme, RFC 4231 known-answer vector, constant-time compare |
 | `tests/unit/dates.test.ts` | 3 | ISO date helpers, inclusive ranges, loan phases |
 | `tests/unit/secrets.test.ts` | 2 | No secret-looking strings in any file git tracks or would track; env files are ignored |
@@ -314,6 +337,7 @@ Measured on the author's machine with `npm test` (Vitest + `convex-test`, in-mem
 - `e2e/home.spec.ts` (2 tests): a signed-in member reaches the landing from the account menu and stays there; opening `/sign-in` while signed in lands in the app.
 - `e2e/flows.spec.ts` (9 tests): browse and filter, request with the success popup (focus inside, Escape, click outside, focus back), cancel, approve with a free-text handover (required, at most 140 characters) and decline, the note gone from Convex after "mark returned", add/edit/return/delete a listing with a photo, profile edit, admin screens.
 - `e2e/handover.spec.ts` (1 test): both sides of one loan with two signed-in test users: the borrower asks, the owner approves with a free-text note, the borrower sees it in My requests and on the item page, after "mark returned" it is gone for the borrower and from the stored loan in Convex.
+- `e2e/demo-login.spec.ts` (3 tests, only with `DEMO_LOGIN_ACCOUNTS`): each demo button signs in through Clerk and lands in the app as that member; the box fits a phone in dark mode. Passed against the live demo.
 - `e2e/onboarding.spec.ts` (1 test): the welcome shows for a member without `onboardedAt`, skip and Escape hide it for the session, it comes back next session, block and name complete it for good.
 - `e2e/navigation.spec.ts` (6 tests): every entry of the top navigation and of the phone tab bar opens its page, the sliding indicator ends on the active entry and keeps a gap to the edge of its pill group; it glides there (sampled every frame) on clicks, back, forward and the Ctrl K palette; the account menu switches light and dark by mouse and keyboard, desktop and phone.
 - The signed-in specs need `CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAIL` (a Clerk dev test user, signed in with Clerk testing tokens, no password in the repo) plus the local Convex; `e2e/global.setup.ts` reseeds it, gives the test user Alex's data and the admin role, and gives a second Clerk test user (`sam+clerk_test@example.com`, created through the Clerk Backend API if missing) Sam's data. Without Clerk keys they are skipped.
@@ -332,7 +356,8 @@ convex/                 data and every rule
   outbox.ts             delivery to n8n with retries
   http.ts, n8n.ts       signed endpoints for n8n and their idempotent writes
   tools.ts, loans.ts, users.ts, admin.ts
-  seed.ts               invented neighbourhood (dev only)
+  seed.ts               invented neighbourhood (dev only), nightly demo reset
+  crons.ts              runs the nightly reset (only with DEMO_RESET)
 n8n/
   workflows/*.json      exported workflows (no secrets)
   n8n.mjs               setup, start, convex-env, demo, run-overdue, export
@@ -367,6 +392,7 @@ docs/                   BACKEND.md, N8N.md, PRODUCTION.md, CREDITS.md, img/
 - The Docker path was not run by the author (no Docker on the machine); only the CI smoke job covers it.
 - Lists are capped (200 tools, 500 loans for admins) and not paginated.
 - No Content Security Policy or HSTS yet. `next.config.ts` sets `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`; a CSP needs a tuned allowlist for Clerk and Convex (see docs/PRODUCTION.md).
+- The live demo uses a Clerk development instance (test accounts with a fixed code) and a self-hosted Convex backend on one small VPS without backups or redundancy; its data is invented and reset every night.
 - What I would change for production: [docs/PRODUCTION.md](docs/PRODUCTION.md).
 
 ## License
