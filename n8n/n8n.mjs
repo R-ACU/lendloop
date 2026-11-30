@@ -115,9 +115,13 @@ function n8nCommand(args) {
   return { command: npx.command, args: [...npx.prefix, "-y", `n8n@${N8N_VERSION}`, ...args], shell: npx.shell };
 }
 
+/**
+ * The workflows write to `data/...` relative to n8n's working directory. Locally that is the repo;
+ * with N8N_BIN (Docker, a server) it is where the n8n service runs, so the caller's directory.
+ */
 function n8n(args, opts = {}) {
   const { command, args: full, shell } = n8nCommand(args);
-  return exec(command, full, { env: n8nEnv(opts.env), quiet: opts.quiet, shell });
+  return exec(command, full, { env: n8nEnv(opts.env), quiet: opts.quiet, shell, cwd: IN_DOCKER ? process.cwd() : ROOT });
 }
 
 async function mustN8n(args, what) {

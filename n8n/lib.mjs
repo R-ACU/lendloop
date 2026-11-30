@@ -120,6 +120,9 @@ export function exec(command, args, { env = process.env, cwd = ROOT, quiet = fal
       stderr += chunk;
       if (!quiet) process.stderr.write(chunk);
     });
+    // A command that cannot start (missing binary) resolves as a failure instead of crashing the
+    // process, so callers' `finally` blocks still run (setup deletes its credentials file there).
+    child.on("error", (error) => done({ code: 127, stdout, stderr: `${stderr}${error.message}\n` }));
     child.on("exit", (code) => done({ code: code ?? 1, stdout, stderr }));
   });
 }
