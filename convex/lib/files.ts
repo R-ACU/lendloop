@@ -29,7 +29,10 @@ export async function claimImage(ctx: MutationCtx, storageId: Id<"_storage">, ow
   if (!claim) await ctx.db.insert("files", { storageId, ownerId, usage });
 }
 
-/** Deletes files that are no longer referenced (after a replace or removal) and their claims. */
+/**
+ * Deletes files that are no longer referenced (after a replace or removal) and their claims.
+ * Seed photos (table `seedPhotos`) lose only the claim: the nightly demo reset reuses them.
+ */
 export async function deleteFiles(ctx: MutationCtx, ids: Array<Id<"_storage"> | undefined>) {
   for (const id of ids) {
     if (!id) continue;
@@ -38,10 +41,15 @@ export async function deleteFiles(ctx: MutationCtx, ids: Array<Id<"_storage"> | 
       .withIndex("by_storage", (q) => q.eq("storageId", id))
       .unique();
     if (claim) await ctx.db.delete(claim._id);
+    if (await isSeedPhoto(ctx, id)) continue;
     if (await ctx.db.system.get(id)) await ctx.storage.delete(id);
   }
 }
 
 export async function fileUrl(ctx: QueryCtx, id: Id<"_storage"> | undefined): Promise<string | null> {
   return id ? await ctx.storage.getUrl(id) : null;
+}
+
+export async function isSeedPhoto(ctx: QueryCtx, id: Id<"_storage">): Promise<boolean> {
+  return (await ctx.db.query("seedPhotos").withIndex("by_storage", (q) => q.eq("storageId", id)).first()) !== null;
 }

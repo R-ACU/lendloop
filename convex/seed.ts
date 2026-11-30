@@ -6,6 +6,10 @@
  *   npx convex run seed:attachMe  after your first sign-in: you take over Alex's tools and loans
  *   npx convex run seed:reset     removes seeded data and their files
  *
+ * Live demo: with DEMO_RESET=true (and ALLOW_SEED=true) the daily cron `demo reset` (crons.ts)
+ * runs seed:nightly: it clears and reseeds the board with the photos `npm run seed` uploaded and
+ * hands the personas back to the demo accounts in DEMO_ACCOUNTS ("alex=<email>,sam=<email>").
+ *
  * All people, tools and e-mail addresses are invented. Dates are relative to today, so the
  * board always has active, upcoming and overdue loans. Seed neighbours have no Clerk account
  * (token `seed|<name>` can never match a Clerk issuer) and seeding sends no webhooks.
@@ -15,6 +19,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { addDays, todayIso } from "./lib/dates";
 import { fail } from "./lib/errors";
+import { isSeedPhoto } from "./lib/files";
 import type { Accent, Area, Category, Condition, Handover, LoanStatus } from "./lib/validators";
 import { NEIGHBOURHOOD } from "./users";
 
@@ -132,97 +137,120 @@ export const run = internalMutation({
     guard();
     const existing = await ctx.db.query("users").withIndex("by_token", (q) => q.eq("tokenIdentifier", `${SEED_PREFIX}maya`)).unique();
     if (existing) fail("CONFLICT", "Already seeded. Run seed:reset first.");
-
-    const now = Date.now();
-    const today = todayIso(now);
-    const users = new Map<string, Id<"users">>();
-    for (const person of PEOPLE) {
-      const id = await ctx.db.insert("users", {
-        tokenIdentifier: `${SEED_PREFIX}${person.key}`,
-        firstName: person.firstName,
-        email: `${person.key}@lendloop.example`,
-        role: "user",
-        trustedLender: person.trusted,
-        bio: person.bio,
-        accent: person.accent,
-        neighbourhood: NEIGHBOURHOOD,
-        area: person.area,
-        onboardedAt: now - person.joinedDaysAgo * DAY,
-        avatarId: photo(photos, `people/${person.key}`),
-        coverId: person.cover ? photo(photos, `covers/${person.cover}`) : undefined,
-      });
-      await claim(ctx, photo(photos, `people/${person.key}`), id, "avatar");
-      if (person.cover) await claim(ctx, photo(photos, `covers/${person.cover}`), id, "cover");
-      users.set(person.key, id);
-    }
-
-    const tools = new Map<string, Doc<"tools">>();
-    for (const seed of TOOLS) {
-      const ownerId = users.get(seed.owner)!;
-      const photoIds = seed.photos.map((p) => photo(photos, `items/${p}`)).filter((id): id is Id<"_storage"> => !!id);
-      const toolId = await ctx.db.insert("tools", {
-        ownerId,
-        name: seed.name,
-        category: seed.category,
-        condition: seed.condition,
-        description: seed.description,
-        photoIds,
-      });
-      for (const id of photoIds) await claim(ctx, id, ownerId, `tool:${toolId}`);
-      tools.set(seed.key, (await ctx.db.get(toolId))!);
-    }
-
-    let loanCount = 0;
-    let eventCount = 0;
-    for (const seed of LOANS) {
-      const tool = tools.get(seed.tool)!;
-      const requestedAt = now - seed.requestedDaysAgo * DAY - 3 * 3_600_000;
-      const decidedAt = seed.status === "pending" ? undefined : requestedAt + 5 * 3_600_000;
-      const loanId = await ctx.db.insert("loans", {
-        toolId: tool._id,
-        ownerId: tool.ownerId,
-        borrowerId: users.get(seed.borrower)!,
-        startDate: addDays(today, seed.start),
-        endDate: addDays(today, seed.end),
-        note: seed.note,
-        status: seed.status,
-        requestedAt,
-        decidedAt,
-        returnedAt: seed.status === "returned" ? now + (seed.end + 1) * DAY - DAY / 2 : undefined,
-        handover: seed.status === "approved" ? seed.handover : undefined,
-      });
-      loanCount++;
-
-      // Automation history as n8n would have written it back.
-      for (const [index, type] of EVENT_FOR[seed.status].entries()) {
-        const at = index === 0 ? requestedAt + 60_000 : (decidedAt ?? requestedAt) + index * 60_000;
-        const eventId = crypto.randomUUID();
-        if (index === 0 && seed.failedFirstDelivery) {
-          await ctx.db.insert("automationEvents", {
-            loanId, kind: "delivery_failed", status: "retried", idempotencyKey: `delivery:${eventId}:1`,
-            attempt: 1, createdAt: at, detail: "HTTP 503",
-          });
-          eventCount++;
-        }
-        await ctx.db.insert("automationEvents", {
-          loanId, kind: "request_notification", status: "sent", idempotencyKey: `notify:${eventId}`,
-          attempt: index === 0 && seed.failedFirstDelivery ? 2 : 1,
-          createdAt: index === 0 && seed.failedFirstDelivery ? at + 60_000 : at, detail: type,
-        });
-        eventCount++;
-      }
-      for (const daysAgo of seed.reminders ?? []) {
-        const reminderDate = addDays(today, -daysAgo);
-        await ctx.db.insert("automationEvents", {
-          loanId, kind: "overdue_reminder", status: "sent", idempotencyKey: `reminder:${loanId}:${reminderDate}`,
-          attempt: 1, createdAt: now - daysAgo * DAY - (daysAgo === 0 ? 0 : 3_600_000), detail: reminderDate,
-        });
-        eventCount++;
-      }
-    }
-    return { users: users.size, tools: tools.size, loans: loanCount, automationEvents: eventCount, photos: Object.keys(photos ?? {}).length };
+    if (photos) await rememberSeedPhotos(ctx, photos);
+    return await seedData(ctx, photos);
   },
 });
+
+/** Keeps the uploaded photo ids for the nightly reset; photos of an older upload are deleted. */
+async function rememberSeedPhotos(ctx: MutationCtx, photos: Record<string, Id<"_storage">>) {
+  const keep = new Set<string>(Object.values(photos));
+  for (const row of await ctx.db.query("seedPhotos").collect()) {
+    await ctx.db.delete(row._id);
+    if (!keep.has(row.storageId) && (await ctx.db.system.get(row.storageId))) await ctx.storage.delete(row.storageId);
+  }
+  for (const [key, storageId] of Object.entries(photos)) await ctx.db.insert("seedPhotos", { key, storageId });
+}
+
+async function loadSeedPhotos(ctx: MutationCtx): Promise<Record<string, Id<"_storage">> | undefined> {
+  const photos: Record<string, Id<"_storage">> = {};
+  for (const row of await ctx.db.query("seedPhotos").collect()) {
+    if (await ctx.db.system.get(row.storageId)) photos[row.key] = row.storageId;
+  }
+  return Object.keys(photos).length > 0 ? photos : undefined;
+}
+
+/** The demo neighbourhood: people, tools, loans in every state and their automation history. */
+async function seedData(ctx: MutationCtx, photos: Record<string, Id<"_storage">> | undefined) {
+  const now = Date.now();
+  const today = todayIso(now);
+  const users = new Map<string, Id<"users">>();
+  for (const person of PEOPLE) {
+    const id = await ctx.db.insert("users", {
+      tokenIdentifier: `${SEED_PREFIX}${person.key}`,
+      firstName: person.firstName,
+      email: `${person.key}@lendloop.example`,
+      role: "user",
+      trustedLender: person.trusted,
+      bio: person.bio,
+      accent: person.accent,
+      neighbourhood: NEIGHBOURHOOD,
+      area: person.area,
+      onboardedAt: now - person.joinedDaysAgo * DAY,
+      avatarId: photo(photos, `people/${person.key}`),
+      coverId: person.cover ? photo(photos, `covers/${person.cover}`) : undefined,
+    });
+    await claim(ctx, photo(photos, `people/${person.key}`), id, "avatar");
+    if (person.cover) await claim(ctx, photo(photos, `covers/${person.cover}`), id, "cover");
+    users.set(person.key, id);
+  }
+
+  const tools = new Map<string, Doc<"tools">>();
+  for (const seed of TOOLS) {
+    const ownerId = users.get(seed.owner)!;
+    const photoIds = seed.photos.map((p) => photo(photos, `items/${p}`)).filter((id): id is Id<"_storage"> => !!id);
+    const toolId = await ctx.db.insert("tools", {
+      ownerId,
+      name: seed.name,
+      category: seed.category,
+      condition: seed.condition,
+      description: seed.description,
+      photoIds,
+    });
+    for (const id of photoIds) await claim(ctx, id, ownerId, `tool:${toolId}`);
+    tools.set(seed.key, (await ctx.db.get(toolId))!);
+  }
+
+  let loanCount = 0;
+  let eventCount = 0;
+  for (const seed of LOANS) {
+    const tool = tools.get(seed.tool)!;
+    const requestedAt = now - seed.requestedDaysAgo * DAY - 3 * 3_600_000;
+    const decidedAt = seed.status === "pending" ? undefined : requestedAt + 5 * 3_600_000;
+    const loanId = await ctx.db.insert("loans", {
+      toolId: tool._id,
+      ownerId: tool.ownerId,
+      borrowerId: users.get(seed.borrower)!,
+      startDate: addDays(today, seed.start),
+      endDate: addDays(today, seed.end),
+      note: seed.note,
+      status: seed.status,
+      requestedAt,
+      decidedAt,
+      returnedAt: seed.status === "returned" ? now + (seed.end + 1) * DAY - DAY / 2 : undefined,
+      handover: seed.status === "approved" ? seed.handover : undefined,
+    });
+    loanCount++;
+
+    // Automation history as n8n would have written it back.
+    for (const [index, type] of EVENT_FOR[seed.status].entries()) {
+      const at = index === 0 ? requestedAt + 60_000 : (decidedAt ?? requestedAt) + index * 60_000;
+      const eventId = crypto.randomUUID();
+      if (index === 0 && seed.failedFirstDelivery) {
+        await ctx.db.insert("automationEvents", {
+          loanId, kind: "delivery_failed", status: "retried", idempotencyKey: `delivery:${eventId}:1`,
+          attempt: 1, createdAt: at, detail: "HTTP 503",
+        });
+        eventCount++;
+      }
+      await ctx.db.insert("automationEvents", {
+        loanId, kind: "request_notification", status: "sent", idempotencyKey: `notify:${eventId}`,
+        attempt: index === 0 && seed.failedFirstDelivery ? 2 : 1,
+        createdAt: index === 0 && seed.failedFirstDelivery ? at + 60_000 : at, detail: type,
+      });
+      eventCount++;
+    }
+    for (const daysAgo of seed.reminders ?? []) {
+      const reminderDate = addDays(today, -daysAgo);
+      await ctx.db.insert("automationEvents", {
+        loanId, kind: "overdue_reminder", status: "sent", idempotencyKey: `reminder:${loanId}:${reminderDate}`,
+        attempt: 1, createdAt: now - daysAgo * DAY - (daysAgo === 0 ? 0 : 3_600_000), detail: reminderDate,
+      });
+      eventCount++;
+    }
+  }
+  return { users: users.size, tools: tools.size, loans: loanCount, automationEvents: eventCount, photos: Object.keys(photos ?? {}).length };
+}
 
 /**
  * Hands a demo persona (default "Alex") to a real account: you take over that persona's tools,
@@ -247,44 +275,47 @@ export const attachMe = internalMutation({
       me = users.find((u) => !u.tokenIdentifier.startsWith(SEED_PREFIX)) ?? null;
     }
     if (!me || me.tokenIdentifier.startsWith(SEED_PREFIX)) fail("NOT_FOUND", "No signed-in account found. Sign in once in the app first.");
-
-    let tools = 0;
-    for (const tool of await ctx.db.query("tools").withIndex("by_owner", (q) => q.eq("ownerId", seedUser._id)).collect()) {
-      await ctx.db.patch(tool._id, { ownerId: me._id });
-      tools++;
-    }
-    let loans = 0;
-    for (const loan of await ctx.db.query("loans").withIndex("by_owner", (q) => q.eq("ownerId", seedUser._id)).collect()) {
-      await ctx.db.patch(loan._id, { ownerId: me._id });
-      loans++;
-    }
-    for (const loan of await ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", seedUser._id)).collect()) {
-      await ctx.db.patch(loan._id, { borrowerId: me._id });
-      loans++;
-    }
-    for (const file of await ctx.db.query("files").collect()) {
-      if (file.ownerId === seedUser._id) await ctx.db.patch(file._id, { ownerId: me._id });
-    }
-    // Your own avatar and cover win; the persona's copies are then not needed any more.
-    const unusedAvatar = me.avatarId ? seedUser.avatarId : undefined;
-    const unusedCover = me.coverId ? seedUser.coverId : undefined;
-    await ctx.db.patch(me._id, {
-      bio: me.bio ?? seedUser.bio,
-      area: me.area ?? seedUser.area,
-      onboardedAt: me.onboardedAt ?? Date.now(),
-      avatarId: me.avatarId ?? seedUser.avatarId,
-      coverId: me.coverId ?? seedUser.coverId,
-    });
-    await ctx.db.delete(seedUser._id);
-    for (const id of [unusedAvatar, unusedCover]) {
-      if (!id) continue;
-      const claimRow = await ctx.db.query("files").withIndex("by_storage", (q) => q.eq("storageId", id)).unique();
-      if (claimRow) await ctx.db.delete(claimRow._id);
-      await ctx.storage.delete(id);
-    }
-    return { userId: me._id, tools, loans };
+    return await attachPersona(ctx, me, seedUser);
   },
 });
+
+async function attachPersona(ctx: MutationCtx, me: Doc<"users">, seedUser: Doc<"users">) {
+  let tools = 0;
+  for (const tool of await ctx.db.query("tools").withIndex("by_owner", (q) => q.eq("ownerId", seedUser._id)).collect()) {
+    await ctx.db.patch(tool._id, { ownerId: me._id });
+    tools++;
+  }
+  let loans = 0;
+  for (const loan of await ctx.db.query("loans").withIndex("by_owner", (q) => q.eq("ownerId", seedUser._id)).collect()) {
+    await ctx.db.patch(loan._id, { ownerId: me._id });
+    loans++;
+  }
+  for (const loan of await ctx.db.query("loans").withIndex("by_borrower", (q) => q.eq("borrowerId", seedUser._id)).collect()) {
+    await ctx.db.patch(loan._id, { borrowerId: me._id });
+    loans++;
+  }
+  for (const file of await ctx.db.query("files").collect()) {
+    if (file.ownerId === seedUser._id) await ctx.db.patch(file._id, { ownerId: me._id });
+  }
+  // Your own avatar and cover win; the persona's copies are then not needed any more.
+  const unusedAvatar = me.avatarId ? seedUser.avatarId : undefined;
+  const unusedCover = me.coverId ? seedUser.coverId : undefined;
+  await ctx.db.patch(me._id, {
+    bio: me.bio ?? seedUser.bio,
+    area: me.area ?? seedUser.area,
+    onboardedAt: me.onboardedAt ?? Date.now(),
+    avatarId: me.avatarId ?? seedUser.avatarId,
+    coverId: me.coverId ?? seedUser.coverId,
+  });
+  await ctx.db.delete(seedUser._id);
+  for (const id of [unusedAvatar, unusedCover]) {
+    if (!id) continue;
+    const claimRow = await ctx.db.query("files").withIndex("by_storage", (q) => q.eq("storageId", id)).unique();
+    if (claimRow) await ctx.db.delete(claimRow._id);
+    if (!(await isSeedPhoto(ctx, id))) await ctx.storage.delete(id);
+  }
+  return { userId: me._id, tools, loans };
+}
 
 /**
  * Clears `onboardedAt` of one real account so the first-run flow shows again (e2e, demos).
@@ -306,30 +337,114 @@ export const reset = internalMutation({
   args: {},
   handler: async (ctx) => {
     guard();
-    const counts: Record<string, number> = {};
-    for (const table of ["loans", "outbox", "automationEvents", "auditLog", "rateLimits"] as const) {
-      const rows = await ctx.db.query(table).collect();
-      for (const row of rows) await ctx.db.delete(row._id);
-      counts[table] = rows.length;
+    return await clearData(ctx, { keepSeedPhotos: false });
+  },
+});
+
+/**
+ * Clears the board. `keepSeedPhotos` (nightly reset): the uploaded seed photos stay in storage
+ * and only lose their claims; otherwise they are deleted with everything else.
+ */
+async function clearData(ctx: MutationCtx, { keepSeedPhotos }: { keepSeedPhotos: boolean }) {
+  const counts: Record<string, number> = {};
+  for (const table of ["loans", "outbox", "automationEvents", "auditLog", "rateLimits"] as const) {
+    const rows = await ctx.db.query(table).collect();
+    for (const row of rows) await ctx.db.delete(row._id);
+    counts[table] = rows.length;
+  }
+  const tools = await ctx.db.query("tools").collect();
+  for (const tool of tools) await ctx.db.delete(tool._id);
+  counts.tools = tools.length;
+
+  const seedUsers = (await ctx.db.query("users").collect()).filter((u) => u.tokenIdentifier.startsWith(SEED_PREFIX));
+  const seedIds = new Set<string>(seedUsers.map((u) => u._id));
+  for (const user of seedUsers) await ctx.db.delete(user._id);
+  counts.seedUsers = seedUsers.length;
+
+  const seedPhotoIds = new Set<Id<"_storage">>();
+  for (const row of await ctx.db.query("seedPhotos").collect()) {
+    seedPhotoIds.add(row.storageId);
+    if (!keepSeedPhotos) await ctx.db.delete(row._id);
+  }
+
+  let files = 0;
+  for (const file of await ctx.db.query("files").collect()) {
+    const seedPhoto = seedPhotoIds.has(file.storageId);
+    if (file.usage.startsWith("tool:") || seedIds.has(file.ownerId) || seedPhoto) {
+      await ctx.db.delete(file._id);
+      if (keepSeedPhotos && seedPhoto) continue;
+      if (await ctx.db.system.get(file.storageId)) await ctx.storage.delete(file.storageId);
+      files++;
     }
-    const tools = await ctx.db.query("tools").collect();
-    for (const tool of tools) await ctx.db.delete(tool._id);
-    counts.tools = tools.length;
+  }
+  if (!keepSeedPhotos) {
+    // Seed photos that had no claim any more (an attached persona's spare avatar, say).
+    for (const id of seedPhotoIds) {
+      if (await ctx.db.system.get(id)) await ctx.storage.delete(id);
+    }
+  }
+  counts.files = files;
+  return counts;
+}
 
-    const seedUsers = (await ctx.db.query("users").collect()).filter((u) => u.tokenIdentifier.startsWith(SEED_PREFIX));
-    const seedIds = new Set<string>(seedUsers.map((u) => u._id));
-    for (const user of seedUsers) await ctx.db.delete(user._id);
-    counts.seedUsers = seedUsers.length;
+/** Demo accounts of the live demo, from DEMO_ACCOUNTS ("alex=<email>,sam=<email>"). */
+function demoAccounts(): Array<{ person: Person; email: string }> {
+  const accounts: Array<{ person: Person; email: string }> = [];
+  for (const entry of (process.env.DEMO_ACCOUNTS ?? "").split(",")) {
+    const [key, email] = entry.split("=").map((part) => part.trim().toLowerCase());
+    const person = PEOPLE.find((p) => p.key === key);
+    if (person && email) accounts.push({ person, email });
+  }
+  return accounts;
+}
 
-    let files = 0;
-    for (const file of await ctx.db.query("files").collect()) {
-      if (file.usage.startsWith("tool:") || seedIds.has(file.ownerId)) {
-        await ctx.db.delete(file._id);
-        if (await ctx.db.system.get(file.storageId)) await ctx.storage.delete(file.storageId);
-        files++;
+/**
+ * Nightly reset of the public live demo (cron `demo reset` in crons.ts). Does nothing unless the
+ * deployment has DEMO_RESET=true and ALLOW_SEED=true. Clears the board, reseeds it with the stored
+ * seed photos and gives each demo account in DEMO_ACCOUNTS its persona back: name, accent and trust
+ * as seeded, bio, block and photos from the persona, the day's tools and loans. What a visitor
+ * changed on a demo account (own photos included) is gone. Roles stay as they are (admin:grantAdmin).
+ */
+export const nightly = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (process.env.DEMO_RESET !== "true" || process.env.ALLOW_SEED !== "true") {
+      return { skipped: "DEMO_RESET and ALLOW_SEED are not both true on this deployment" };
+    }
+    const photos = await loadSeedPhotos(ctx);
+    const cleared = await clearData(ctx, { keepSeedPhotos: true });
+    const seeded = await seedData(ctx, photos);
+    const attached: Record<string, boolean> = {};
+    for (const { person, email } of demoAccounts()) {
+      const accounts = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).collect();
+      const me = accounts.find((u) => !u.tokenIdentifier.startsWith(SEED_PREFIX));
+      const seedUser = await ctx.db.query("users").withIndex("by_token", (q) => q.eq("tokenIdentifier", `${SEED_PREFIX}${person.key}`)).unique();
+      if (!me || !seedUser) {
+        attached[person.key] = false;
+        continue;
       }
+      // Whatever a visitor uploaded to the demo account goes; seed photos only lose the claim.
+      for (const file of await ctx.db.query("files").collect()) {
+        if (file.ownerId !== me._id) continue;
+        await ctx.db.delete(file._id);
+        if (!(await isSeedPhoto(ctx, file.storageId)) && (await ctx.db.system.get(file.storageId))) await ctx.storage.delete(file.storageId);
+      }
+      for (const id of [me.avatarId, me.coverId]) {
+        if (id && !(await isSeedPhoto(ctx, id)) && (await ctx.db.system.get(id))) await ctx.storage.delete(id);
+      }
+      await ctx.db.patch(me._id, {
+        firstName: person.firstName,
+        accent: person.accent,
+        trustedLender: person.trusted,
+        bio: undefined,
+        area: undefined,
+        avatarId: undefined,
+        coverId: undefined,
+        onboardedAt: undefined,
+      });
+      await attachPersona(ctx, (await ctx.db.get(me._id))!, seedUser);
+      attached[person.key] = true;
     }
-    counts.files = files;
-    return counts;
+    return { ...seeded, cleared, attached };
   },
 });

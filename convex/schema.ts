@@ -116,6 +116,15 @@ export default defineSchema({
     usage: v.string(),
   }).index("by_storage", ["storageId"]),
 
+  /**
+   * Photos uploaded once by `npm run seed` (key like `items/cordless-drill`). The nightly demo
+   * reset (seed:nightly) reseeds with them, so they are never deleted while listed here.
+   */
+  seedPhotos: defineTable({
+    key: v.string(),
+    storageId: v.id("_storage"),
+  }).index("by_storage", ["storageId"]),
+
   /** Admin and security relevant actions. */
   auditLog: defineTable({
     actorId: v.optional(v.id("users")),

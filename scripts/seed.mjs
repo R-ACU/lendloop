@@ -6,6 +6,12 @@
  *   npm run seed -- --reset run seed:reset first
  *
  * Needs a running deployment (`npm run convex`) with ALLOW_SEED=true.
+ *
+ * Another deployment (the live demo, a Convex Cloud deployment): put its credentials in a
+ * gitignored env file and pass it on, every Convex call then goes there:
+ *   npm run seed -- --env-file .env.live      CONVEX_DEPLOY_KEY=prod:...  or
+ *                                             CONVEX_SELF_HOSTED_URL=... plus CONVEX_SELF_HOSTED_ADMIN_KEY=...
+ * The photos are uploaded once; the nightly demo reset (seed:nightly) reuses them.
  * Photo credits: docs/CREDITS.md.
  */
 import { spawnSync } from "node:child_process";
@@ -15,10 +21,13 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const photoDir = join(root, "seed", "photos");
+const envFileAt = process.argv.findIndex((a) => a === "--env-file");
+const ENV_FILE = envFileAt >= 0 ? ["--env-file", process.argv[envFileAt + 1]] : [];
+if (envFileAt >= 0 && !process.argv[envFileAt + 1]) throw new Error("--env-file needs a path");
 const TYPES = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
 
 function convex(...args) {
-  const result = spawnSync(process.execPath, [join(root, "scripts", "convex.mjs"), ...args], {
+  const result = spawnSync(process.execPath, [join(root, "scripts", "convex.mjs"), ...args, ...ENV_FILE], {
     cwd: root,
     encoding: "utf8",
     env: process.env,

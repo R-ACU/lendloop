@@ -7,10 +7,15 @@ import Link from "next/link";
 import { Logo } from "@/components/shell/Logo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import handoff from "@/images/handoff.webp";
+import type { DemoAccount } from "@/lib/demoLogin";
 import { useEnter } from "@/lib/motion";
+import { DemoAccess } from "./DemoAccess";
 
-/** Sign-in on a driveway photo with a frosted cream panel. Clerk renders the form itself. */
-export function SignInPanel() {
+/**
+ * Sign-in on a driveway photo with a frosted cream panel. Clerk renders the form itself. The live
+ * demo adds one-click test accounts above it (`demoAccounts`, empty unless DEMO_LOGIN_ACCOUNTS is set).
+ */
+export function SignInPanel({ demoAccounts = [] }: { demoAccounts?: DemoAccount[] }) {
   const panel = useEnter<HTMLDivElement>("rise", 60, true);
   return (
     <div className="signin">
@@ -59,6 +64,7 @@ export function SignInPanel() {
             </div>
           </ClerkFailed>
           <ClerkLoaded>
+            {demoAccounts.length > 0 && <DemoAccess accounts={demoAccounts} />}
             <SignIn routing="path" path="/sign-in" fallbackRedirectUrl="/browse" signUpFallbackRedirectUrl="/browse" />
           </ClerkLoaded>
         </div>
