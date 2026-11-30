@@ -91,13 +91,17 @@ describe("demo personas after a reset", () => {
     return { t, alex, sam };
   }
 
-  test("Sam borrows from Alex with a pickup note, waits on a request, is late once and came back late once", async () => {
+  test("Sam borrows from Alex with a pickup note, waits on a request, came back late once and waits for an overdue tool", async () => {
     const { sam } = await personas();
     const requests = await sam.as.query(api.loans.myRequests, {});
     const fromAlex = requests.find((r) => r.owner?.firstName === "Alex" && r.status === "approved" && r.phase === "active")!;
     expect(fromAlex.handover).toMatchObject({ note: expect.any(String), time: expect.any(String) });
     expect(requests.some((r) => r.status === "pending" && r.owner?.firstName !== "Alex")).toBe(true);
-    expect(requests.filter((r) => r.phase === "overdue")).toHaveLength(1);
+    // Nothing overdue as borrower: My requests leads with the loan from Alex and its pickup note.
+    expect(requests.filter((r) => r.phase === "overdue")).toHaveLength(0);
+    const late = (await sam.as.query(api.loans.myListings, {})).flatMap((x) => x.loans).filter((l) => l.phase === "overdue");
+    expect(late).toHaveLength(1);
+    expect(late[0].activity.some((a) => a.kind === "overdue_reminder")).toBe(true);
     const returned = requests.find((r) => r.status === "returned")!;
     expect(returned.activity.map((a) => a.kind)).toEqual(expect.arrayContaining(["overdue_reminder", "request_notification"]));
     expect((await sam.as.query(api.users.me, {}))!.onboardedAt).toBeLessThan(Date.now() - 100 * 86_400_000);

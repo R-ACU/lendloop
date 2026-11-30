@@ -96,9 +96,10 @@ const LOANS: LoanSeed[] = [
   { tool: "socket", borrower: "tom", start: -20, end: -18, status: "returned", requestedDaysAgo: 22 },
   { tool: "hedge", borrower: "sam", start: 2, end: 4, status: "pending", requestedDaysAgo: 0, note: "The front hedge has gone wild." },
   { tool: "washer", borrower: "lea", start: -12, end: -11, status: "declined", requestedDaysAgo: 14 },
-  // Sam, the borrower persona of the live demo: came back late once (reminder), is late now, picks up from Alex.
+  // Sam, the borrower persona of the live demo: came back late once (reminder), waits for a neighbour who is
+  // late with Sam's projector, borrows from Alex. Nothing overdue as borrower, so My requests leads with the pickup.
   { tool: "washer", borrower: "sam", start: -8, end: -4, status: "returned", requestedDaysAgo: 11, note: "Patio before the barbecue.", reminders: [3], returnedDaysAgo: 3 },
-  { tool: "carpet", borrower: "sam", start: -6, end: -2, status: "approved", requestedDaysAgo: 8, note: "Popcorn on the rug after movie night.", reminders: [1, 0] },
+  { tool: "projector", borrower: "jonas", start: -6, end: -2, status: "approved", requestedDaysAgo: 8, note: "Watching the match in the garage.", reminders: [1, 0] },
   { tool: "barrow", borrower: "sam", start: -1, end: 3, status: "approved", requestedDaysAgo: 3, note: "Moving soil for the new raised beds.", handover: { note: "Old Town community garden, back gate", time: "Fri after 5 pm" } },
   { tool: "projector", borrower: "priya", start: 4, end: 5, status: "pending", requestedDaysAgo: 0, note: "Outdoor movie for the street party." },
   { tool: "blower", borrower: "priya", start: 1, end: 3, status: "pending", requestedDaysAgo: 1, failedFirstDelivery: true },
